@@ -20,6 +20,8 @@
 
     const appId = 'sr-entreprises-horas';
     const SHARED_STORAGE_KEY = `sr_horas_storage_shared_${appId}`;
+    const DEFAULT_EMPLOYEE_PASSWORD = 'Lessines2027!';
+    const USERS_STORAGE_KEY = `sr_horas_users_${appId}`;
 
     // ==========================================
     // 1. ERROR BOUNDARY
@@ -250,6 +252,52 @@
       } catch {}
     };
 
+    const normalizeUsername = (name) => String(name || '').trim().toLowerCase();
+
+    const hashPasswordSimple = (pwd) => {
+      // Hash leve apenas para armazenamento local no navegador (sem backend)
+      let h = 2166136261;
+      const str = String(pwd || '');
+      for (let i = 0; i < str.length; i++) {
+        h ^= str.charCodeAt(i);
+        h = Math.imul(h, 16777619);
+      }
+      return `h_${(h >>> 0).toString(16)}`;
+    };
+
+    const defaultUsers = () => ([
+      {
+        username: 'admin',
+        displayName: 'Admin',
+        role: 'admin',
+        passwordHash: hashPasswordSimple('Alex005!'),
+        mustChangePassword: false,
+      },
+    ]);
+
+    const loadUsersLocal = () => {
+      try {
+        const raw = localStorage.getItem(USERS_STORAGE_KEY);
+        if (!raw) {
+          const init = defaultUsers();
+          localStorage.setItem(USERS_STORAGE_KEY, JSON.stringify(init));
+          return init;
+        }
+        const parsed = JSON.parse(raw);
+        if (!Array.isArray(parsed) || parsed.length === 0) return defaultUsers();
+        const hasAdmin = parsed.some((u) => normalizeUsername(u.username) === 'admin');
+        return hasAdmin ? parsed : [...defaultUsers(), ...parsed];
+      } catch {
+        return defaultUsers();
+      }
+    };
+
+    const saveUsersLocal = (users) => {
+      try {
+        localStorage.setItem(USERS_STORAGE_KEY, JSON.stringify(users));
+      } catch {}
+    };
+
     const isSaturdayDate = (dateStr) => {
       if (!dateStr) return false;
       const [y, m, d] = dateStr.split('-').map(Number);
@@ -303,16 +351,20 @@
     // ==========================================
     function App() {
       const [user, setUser] = useState(null);
+      const [users, setUsers] = useState(() => loadUsersLocal());
+      const [forcePasswordChangeUser, setForcePasswordChangeUser] = useState(null);
       const [currentView, setCurrentView] = useState('menu');
       const [entries, setEntries] = useState([]);
       const [savedNames, setSavedNames] = useState([]);
       const [editingEntry, setEditingEntry] = useState(null);
       const [toast, setToast] = useState(null);
 
+      const isAdmin = user?.role === 'admin';
+
       const viewTitles = {
         menu: 'Menu Principal',
         log: editingEntry ? 'Editar Apontamento' : 'Apontar Horas Trabalhadas',
-        consult: 'Consultar Horas',
+        consult: isAdmin ? 'Consultar Horas' : 'As Minhas Horas',
         settings: 'Configurações',
       };
 
@@ -320,7 +372,7 @@
         document.title = user
           ? `S&R Entreprises — ${viewTitles[currentView] || 'Gestão de Horas'}`
           : 'S&R Entreprises — Iniciar Sessão';
-      }, [user, currentView, editingEntry]);
+      }, [user, currentView, editingEntry, isAdmin]);
 
       useEffect(() => {
         if (!user) {
@@ -329,8 +381,16 @@
           return;
         }
         const cached = loadSharedLocalData();
+        const currentUsers = loadUsersLocal();
+        setUsers(currentUsers);
+        const namesFromUsers = currentUsers
+          .filter((u) => u.role !== 'admin')
+          .map((u) => u.displayName || u.username);
+        const mergedNames = Array.from(new Set([...cached.names, ...namesFromUsers])).sort((a, b) =>
+          a.localeCompare(b, 'pt')
+        );
         setEntries(cached.entries);
-        setSavedNames(cached.names);
+        setSavedNames(mergedNames);
       }, [user]);
 
       const showToast = (message, type = 'success') => {
@@ -340,6 +400,71 @@
 
       const persistLocalSnapshot = (nextEntries, nextNames) => {
         saveSharedLocalData({ entries: nextEntries, names: nextNames });
+      };
+
+      const createEmployeeAccountIfMissing = (displayName) => {
+        const trimmed = String(displayName || '').trim();
+        const uname = normalizeUsername(trimmed);
+        if (!trimmed || uname === 'admin') return { created: false };
+
+        const currentUsers = loadUsersLocal();
+        const exists = currentUsers.some((u) => normalizeUsername(u.username) === uname);
+        if (exists) return { created: false };
+
+        const nextUsers = [
+          ...currentUsers,
+          {
+            username: uname,
+            displayName: trimmed,
+            role: 'employee',
+            passwordHash: hashPasswordSimple(DEFAULT_EMPLOYEE_PASSWORD),
+            mustChangePassword: true,
+          },
+        ];
+        saveUsersLocal(nextUsers);
+        setUsers(nextUsers);
+        return { created: true, username: uname };
+      };
+
+      const handleCompleteForcedPasswordChange = (newPassword) => {
+        if (!forcePasswordChangeUser) return;
+        const uname = normalizeUsername(forcePasswordChangeUser.username);
+        const currentUsers = loadUsersLocal();
+        const updatedUsers = currentUsers.map((u) =>
+          normalizeUsername(u.username) === uname
+            ? { ...u, passwordHash: hashPasswordSimple(newPassword), mustChangePassword: false }
+            : u
+        );
+        saveUsersLocal(updatedUsers);
+        setUsers(updatedUsers);
+
+        const updatedSessionUser = {
+          ...forcePasswordChangeUser,
+          mustChangePassword: false,
+        };
+        setForcePasswordChangeUser(null);
+        setUser(updatedSessionUser);
+        setCurrentView('menu');
+        showToast('Palavra-passe alterada com sucesso!');
+      };
+
+      const handleUpdateEntryStatus = (entryId, status) => {
+        if (!isAdmin) return;
+        setEntries((prev) => {
+          const next = prev.map((item) =>
+            item.id === entryId
+              ? {
+                  ...item,
+                  status,
+                  reviewedBy: user?.displayName || 'Admin',
+                  reviewedAt: new Date().toISOString(),
+                }
+              : item
+          );
+          persistLocalSnapshot(next, savedNames);
+          return next;
+        });
+        showToast(status === 'approved' ? 'Apontamento aprovado!' : 'Apontamento rejeitado.');
       };
 
       return (
@@ -373,13 +498,28 @@
 
             {!user ? (
               <div className="relative z-10 flex-1 flex flex-col">
-                <AuthScreen
-                  onLocalLogin={(localUser) => {
-                    setUser(localUser);
-                    showToast('Sessão iniciada com sucesso!');
-                  }}
-                  showToast={showToast}
-                />
+                {forcePasswordChangeUser ? (
+                  <ForceChangePasswordScreen
+                    account={forcePasswordChangeUser}
+                    onCancel={() => setForcePasswordChangeUser(null)}
+                    onConfirm={handleCompleteForcedPasswordChange}
+                    showToast={showToast}
+                  />
+                ) : (
+                  <AuthScreen
+                    onLoginSuccess={(loggedUser) => {
+                      if (loggedUser.mustChangePassword) {
+                        setForcePasswordChangeUser(loggedUser);
+                        showToast('Primeiro login: altere a sua palavra-passe para continuar.', 'error');
+                        return;
+                      }
+                      setUser(loggedUser);
+                      setCurrentView('menu');
+                      showToast('Sessão iniciada com sucesso!');
+                    }}
+                    showToast={showToast}
+                  />
+                )}
               </div>
             ) : (
               <>
@@ -438,6 +578,7 @@
                         type="button"
                         onClick={() => {
                           setUser(null);
+                          setForcePasswordChangeUser(null);
                           setCurrentView('menu');
                           setEditingEntry(null);
                         }}
@@ -464,18 +605,22 @@
 
                   {currentView === 'log' && (
                     <LogHoursView
+                      user={user}
                       editingEntry={editingEntry}
                       savedNames={savedNames}
                       entries={entries}
                       onSaveLocal={(payload, editingId, replaceId) => {
                         setEntries((prev) => {
                           let next;
+                          const finalPayload = isAdmin
+                            ? { ...payload, status: payload.status || 'approved' }
+                            : { ...payload, name: user.displayName || user.username, status: 'pending' };
                           if (editingId) {
-                            next = prev.map((item) => item.id === editingId ? { ...item, ...payload } : item);
+                            next = prev.map((item) => item.id === editingId ? { ...item, ...finalPayload } : item);
                           } else if (replaceId) {
-                            next = prev.map((item) => item.id === replaceId ? { ...item, ...payload } : item);
+                            next = prev.map((item) => item.id === replaceId ? { ...item, ...finalPayload } : item);
                           } else {
-                            next = [{ id: `local-${Date.now()}`, ...payload, createdAt: new Date().toISOString() }, ...prev];
+                            next = [{ id: `local-${Date.now()}`, ...finalPayload, createdAt: new Date().toISOString() }, ...prev];
                           }
                           next.sort((a, b) => (b.date || '').localeCompare(a.date || ''));
                           persistLocalSnapshot(next, savedNames);
@@ -483,12 +628,20 @@
                         });
                       }}
                       onAddName={(newName) => {
+                        if (!isAdmin) return;
                         const trimmed = newName.trim();
                         if (!trimmed) return;
-                        if (savedNames.some((n) => n.toLowerCase() === trimmed.toLowerCase())) return;
-                        const updated = [...savedNames, trimmed].sort((a, b) => a.localeCompare(b, 'pt'));
-                        setSavedNames(updated);
-                        persistLocalSnapshot(entries, updated);
+                        const accountResult = createEmployeeAccountIfMissing(trimmed);
+                        const nextNames = savedNames.some((n) => n.toLowerCase() === trimmed.toLowerCase())
+                          ? savedNames
+                          : [...savedNames, trimmed].sort((a, b) => a.localeCompare(b, 'pt'));
+                        setSavedNames(nextNames);
+                        persistLocalSnapshot(entries, nextNames);
+                        if (accountResult.created) {
+                          showToast(
+                            `Conta criada: user "${trimmed}" · password inicial "${DEFAULT_EMPLOYEE_PASSWORD}" (alteração obrigatória no 1.º login).`
+                          );
+                        }
                       }}
                       onBack={() => {
                         setEditingEntry(null);
@@ -496,7 +649,11 @@
                       }}
                       onSaved={() => {
                         setEditingEntry(null);
-                        showToast(editingEntry ? 'Registo atualizado com sucesso!' : 'Horas registadas com sucesso!');
+                        showToast(
+                          isAdmin
+                            ? (editingEntry ? 'Registo atualizado com sucesso!' : 'Horas registadas e aprovadas!')
+                            : 'Horas enviadas para aprovação do Admin!'
+                        );
                         setCurrentView('consult');
                       }}
                       showToast={showToast}
@@ -505,9 +662,16 @@
 
                   {currentView === 'consult' && (
                     <ConsultHoursView
+                      user={user}
                       entries={entries}
+                      onApprove={(id) => handleUpdateEntryStatus(id, 'approved')}
+                      onReject={(id) => handleUpdateEntryStatus(id, 'rejected')}
                       onBack={() => setCurrentView('menu')}
                       onEdit={(entry) => {
+                        if (!isAdmin && entry.status === 'approved') {
+                          showToast('Apontamentos aprovados só podem ser alterados pelo Admin.', 'error');
+                          return;
+                        }
                         setEditingEntry(entry);
                         setCurrentView('log');
                       }}
@@ -527,14 +691,37 @@
                   )}
 
                   {currentView === 'settings' && (
-                    <SettingsView onBack={() => setCurrentView('menu')} />
+                    <SettingsView
+                      user={user}
+                      users={users}
+                      onResetEmployeePassword={(username) => {
+                        if (!isAdmin) return;
+                        const currentUsers = loadUsersLocal();
+                        const target = normalizeUsername(username);
+                        const updated = currentUsers.map((u) =>
+                          normalizeUsername(u.username) === target
+                            ? {
+                                ...u,
+                                passwordHash: hashPasswordSimple(DEFAULT_EMPLOYEE_PASSWORD),
+                                mustChangePassword: true,
+                              }
+                            : u
+                        );
+                        saveUsersLocal(updated);
+                        setUsers(updated);
+                        showToast(
+                          `Password de "${username}" reposta para ${DEFAULT_EMPLOYEE_PASSWORD} (alteração obrigatória no próximo login).`
+                        );
+                      }}
+                      onBack={() => setCurrentView('menu')}
+                    />
                   )}
                 </main>
               </>
             )}
 
             <footer className="relative z-10 py-4 px-4 text-center text-xs text-slate-400 border-t border-slate-800/90 bg-[#090e18]/90 backdrop-blur-md">
-              Regras ativas: Dias úteis (normais &le; 8h, extra &gt; 8h) · Sábados em destaque
+              Regras ativas: Dias úteis (normais &le; 8h, extra &gt; 8h) · Sábados em destaque · Aprovação Admin obrigatória para funcionários
             </footer>
           </div>
         </AppErrorBoundary>
@@ -542,20 +729,32 @@
     }
 
     // ==========================================
-    // 5. ECRÃ DE AUTENTICAÇÃO
+    // 5. ECRÃ DE AUTENTICAÇÃO & 1.º LOGIN
     // ==========================================
-    function AuthScreen({ onLocalLogin, showToast }) {
+    function AuthScreen({ onLoginSuccess, showToast }) {
       const [identifier, setIdentifier] = useState('');
       const [password, setPassword] = useState('');
 
       const handleSubmit = (e) => {
         e.preventDefault();
-        const lowerId = identifier.trim().toLowerCase();
-        if ((lowerId === 'admin' || lowerId === 'admin@sr-entreprises.local') && password === 'Alex005!') {
-          onLocalLogin({ uid: 'admin-local-uid', email: 'Admin' });
-        } else {
+        const cleanId = identifier.trim();
+        const uname = normalizeUsername(cleanId === 'admin@sr-entreprises.local' ? 'admin' : cleanId);
+        const allUsers = loadUsersLocal();
+        const matched = allUsers.find((u) => normalizeUsername(u.username) === uname);
+
+        if (!matched || matched.passwordHash !== hashPasswordSimple(password)) {
           showToast('Credenciais inválidas.', 'error');
+          return;
         }
+
+        onLoginSuccess({
+          uid: `user-${matched.username}`,
+          username: matched.username,
+          email: matched.displayName || matched.username,
+          displayName: matched.displayName || matched.username,
+          role: matched.role || 'employee',
+          mustChangePassword: Boolean(matched.mustChangePassword),
+        });
       };
 
       return (
@@ -574,7 +773,7 @@
 
             <form onSubmit={handleSubmit} className="space-y-4">
               <div>
-                <label className="block text-xs font-semibold text-slate-300 mb-1.5">Utilizador ou E-mail</label>
+                <label className="block text-xs font-semibold text-slate-300 mb-1.5">Utilizador</label>
                 <div className="relative">
                   <Icon name="User" className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
                   <input
@@ -582,7 +781,7 @@
                     required
                     value={identifier}
                     onChange={(e) => setIdentifier(e.target.value)}
-                    placeholder="Admin"
+                    placeholder="Admin ou nome do funcionário"
                     className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-700 bg-slate-900/80 text-slate-100 placeholder:text-slate-500 text-sm focus:outline-none focus:ring-2 focus:ring-cyan-500"
                   />
                 </div>
@@ -615,13 +814,108 @@
       );
     }
 
+    function ForceChangePasswordScreen({ account, onCancel, onConfirm, showToast }) {
+      const [newPass, setNewPass] = useState('');
+      const [confirmPass, setConfirmPass] = useState('');
+
+      const handleSubmit = (e) => {
+        e.preventDefault();
+        if (newPass.length < 6) {
+          showToast('A nova palavra-passe deve ter pelo menos 6 caracteres.', 'error');
+          return;
+        }
+        if (newPass === DEFAULT_EMPLOYEE_PASSWORD) {
+          showToast('Escolha uma palavra-passe diferente da inicial.', 'error');
+          return;
+        }
+        if (newPass !== confirmPass) {
+          showToast('As palavras-passe não coincidem.', 'error');
+          return;
+        }
+        onConfirm(newPass);
+      };
+
+      return (
+        <div className="flex-1 flex items-center justify-center p-4">
+          <div className="w-full max-w-md bg-[#0e1829]/95 backdrop-blur-xl rounded-2xl border border-amber-400/40 shadow-2xl p-6 sm:p-8 space-y-5">
+            <div className="space-y-1 text-center">
+              <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold uppercase tracking-wider bg-amber-500/20 text-amber-300 border border-amber-400/40">
+                Alteração Obrigatória
+              </span>
+              <h2 className="text-xl font-bold text-white pt-1">Primeiro Login — {account.displayName}</h2>
+              <p className="text-xs text-slate-300">
+                Por segurança, defina uma nova palavra-passe antes de aceder à aplicação.
+              </p>
+            </div>
+
+            <form onSubmit={handleSubmit} className="space-y-4">
+              <div>
+                <label className="block text-xs font-semibold text-slate-300 mb-1.5">Nova palavra-passe</label>
+                <input
+                  type="password"
+                  required
+                  minLength={6}
+                  value={newPass}
+                  onChange={(e) => setNewPass(e.target.value)}
+                  placeholder="Mínimo 6 caracteres"
+                  className="w-full px-4 py-2.5 rounded-xl border border-slate-700 bg-slate-900/80 text-white text-sm focus:outline-none focus:ring-2 focus:ring-amber-400"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-300 mb-1.5">Confirmar palavra-passe</label>
+                <input
+                  type="password"
+                  required
+                  minLength={6}
+                  value={confirmPass}
+                  onChange={(e) => setConfirmPass(e.target.value)}
+                  placeholder="Repita a nova palavra-passe"
+                  className="w-full px-4 py-2.5 rounded-xl border border-slate-700 bg-slate-900/80 text-white text-sm focus:outline-none focus:ring-2 focus:ring-amber-400"
+                />
+              </div>
+              <div className="flex gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={onCancel}
+                  className="flex-1 py-2.5 rounded-xl border border-slate-700 text-slate-300 text-sm font-semibold hover:bg-slate-800"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  className="flex-1 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-sm font-bold"
+                >
+                  Guardar Password
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      );
+    }
+
     // ==========================================
     // 6. MENU PRINCIPAL
     // ==========================================
     function MainMenu({ user, entries, onNavigate }) {
+      const isAdmin = user?.role === 'admin';
       const currentMonth = getCurrentMonthISO();
+
+      const visibleEntries = useMemo(() => {
+        if (isAdmin) return entries;
+        const me = normalizeUsername(user?.displayName || user?.username);
+        return entries.filter((e) => normalizeUsername(e.name) === me);
+      }, [entries, isAdmin, user]);
+
+      const pendingCount = useMemo(
+        () => visibleEntries.filter((e) => (e.status || 'approved') === 'pending').length,
+        [visibleEntries]
+      );
+
       const monthStats = useMemo(() => {
-        const filtered = entries.filter((e) => (e.date || '').startsWith(currentMonth));
+        const filtered = visibleEntries.filter(
+          (e) => (e.date || '').startsWith(currentMonth) && (e.status || 'approved') === 'approved'
+        );
         return filtered.reduce(
           (acc, entry) => {
             const calc = calculateDayBreakdown(entry.date, entry.totalHours);
@@ -634,15 +928,27 @@
           },
           { totalHours: 0, normalHours: 0, extraHours: 0, saturdayHours: 0, count: 0 }
         );
-      }, [entries, currentMonth]);
+      }, [visibleEntries, currentMonth]);
 
       return (
         <div className="space-y-8">
           <div>
             <h2 className="text-2xl sm:text-3xl font-bold text-white">Bem-vindo 👋</h2>
-            <p className="text-sm text-slate-400 mt-1 flex items-center gap-1.5">
-              <Icon name="User" className="w-3.5 h-3.5 text-cyan-400" />
-              <span>{user.email || 'Sessão ativa'}</span>
+            <p className="text-sm text-slate-400 mt-1 flex flex-wrap items-center gap-2">
+              <span className="inline-flex items-center gap-1.5">
+                <Icon name="User" className="w-3.5 h-3.5 text-cyan-400" />
+                <span>{user.displayName || user.email}</span>
+              </span>
+              <span className={`px-2 py-0.5 rounded-full text-[11px] font-bold ${
+                isAdmin ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-400/40' : 'bg-slate-800 text-slate-300 border border-slate-700'
+              }`}>
+                {isAdmin ? 'Administrador' : 'Funcionário'}
+              </span>
+              {pendingCount > 0 && (
+                <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-amber-500/20 text-amber-300 border border-amber-400/40">
+                  {pendingCount} pendente(s)
+                </span>
+              )}
             </p>
           </div>
 
@@ -686,10 +992,10 @@
             <div className="flex items-center justify-between mb-4">
               <h3 className="text-sm font-bold text-white flex items-center gap-2">
                 <Icon name="Sparkles" className="w-4 h-4 text-cyan-400" />
-                Resumo do Mês Atual ({currentMonth})
+                Resumo Validado do Mês Atual ({currentMonth})
               </h3>
               <span className="text-xs font-semibold text-slate-400">
-                {monthStats.count} {monthStats.count === 1 ? 'registo' : 'registos'}
+                {monthStats.count} {monthStats.count === 1 ? 'registo aprovado' : 'registos aprovados'}
               </span>
             </div>
 
@@ -722,8 +1028,13 @@
     // ==========================================
     const QUICK_HOURS = [2, 3, 4, 5, 6, 7, 8, 9, 10];
 
-    function LogHoursView({ editingEntry, savedNames = [], entries = [], onSaveLocal, onAddName, onBack, onSaved, showToast }) {
-      const [name, setName] = useState(editingEntry?.name || savedNames[0] || '');
+    function LogHoursView({ user, editingEntry, savedNames = [], entries = [], onSaveLocal, onAddName, onBack, onSaved, showToast }) {
+      const isAdmin = user?.role === 'admin';
+      const defaultName = isAdmin
+        ? (editingEntry?.name || savedNames[0] || '')
+        : (user?.displayName || user?.username || '');
+
+      const [name, setName] = useState(defaultName);
       const [newNameInput, setNewNameInput] = useState('');
       const [showAddName, setShowAddName] = useState(false);
       const [date, setDate] = useState(editingEntry?.date || getTodayISO());
@@ -734,24 +1045,32 @@
       const preview = useMemo(() => calculateDayBreakdown(date, totalHours), [date, totalHours]);
 
       const handleAddNameConfirm = () => {
+        if (!isAdmin) return;
         const trimmed = newNameInput.trim();
         if (!trimmed) return;
         onAddName(trimmed);
         setName(trimmed);
         setNewNameInput('');
         setShowAddName(false);
-        showToast(`Nome "${trimmed}" adicionado.`);
       };
 
       const commitSave = (replaceEntryId = null) => {
-        const cleanName = name.trim();
+        const cleanName = isAdmin ? name.trim() : (user?.displayName || user?.username || '');
         const hoursNum = Number(totalHours);
         if (!cleanName || !date || !Number.isFinite(hoursNum) || hoursNum <= 0 || hoursNum > 24) {
           showToast('Verifique os dados introduzidos.', 'error');
           return;
         }
         onSaveLocal(
-          { name: cleanName, date, totalHours: hoursNum, notes: notes.trim(), updatedAt: new Date().toISOString() },
+          {
+            name: cleanName,
+            date,
+            totalHours: hoursNum,
+            notes: notes.trim(),
+            createdBy: user?.username || 'admin',
+            status: isAdmin ? (editingEntry?.status || 'approved') : 'pending',
+            updatedAt: new Date().toISOString(),
+          },
           editingEntry?.id || null,
           replaceEntryId
         );
@@ -806,31 +1125,45 @@
               <div className="space-y-2">
                 <div className="flex items-center justify-between">
                   <label className="block text-xs font-semibold text-black">Nome</label>
-                  <button
-                    type="button"
-                    onClick={() => setShowAddName((v) => !v)}
-                    className="text-xs font-semibold text-blue-700 hover:text-blue-900"
-                  >
-                    {showAddName ? 'Cancelar' : '+ Adicionar nome'}
-                  </button>
-                </div>
-
-                {showAddName ? (
-                  <div className="flex gap-2">
-                    <input
-                      type="text"
-                      value={newNameInput}
-                      onChange={(e) => setNewNameInput(e.target.value)}
-                      placeholder="Nome do trabalhador"
-                      className="flex-1 px-4 py-2.5 rounded-xl border border-slate-300 bg-white text-black text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-                    />
+                  {isAdmin && (
                     <button
                       type="button"
-                      onClick={handleAddNameConfirm}
-                      className="px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold"
+                      onClick={() => setShowAddName((v) => !v)}
+                      className="text-xs font-semibold text-blue-700 hover:text-blue-900"
                     >
-                      Guardar
+                      {showAddName ? 'Cancelar' : '+ Adicionar nome'}
                     </button>
+                  )}
+                </div>
+
+                {!isAdmin ? (
+                  <input
+                    type="text"
+                    readOnly
+                    value={user?.displayName || user?.username || ''}
+                    className="w-full px-4 py-2.5 rounded-xl border border-slate-200 bg-slate-100 text-black text-sm font-semibold"
+                  />
+                ) : showAddName ? (
+                  <div className="space-y-1.5">
+                    <div className="flex gap-2">
+                      <input
+                        type="text"
+                        value={newNameInput}
+                        onChange={(e) => setNewNameInput(e.target.value)}
+                        placeholder="Nome do trabalhador"
+                        className="flex-1 px-4 py-2.5 rounded-xl border border-slate-300 bg-white text-black text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                      />
+                      <button
+                        type="button"
+                        onClick={handleAddNameConfirm}
+                        className="px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold"
+                      >
+                        Guardar
+                      </button>
+                    </div>
+                    <p className="text-[11px] text-slate-600">
+                      Cria automaticamente conta com password inicial <strong>{DEFAULT_EMPLOYEE_PASSWORD}</strong> (alteração obrigatória no 1.º login).
+                    </p>
                   </div>
                 ) : (
                   <select
@@ -960,36 +1293,77 @@
     // ==========================================
     // 8. CONSULTAR HORAS
     // ==========================================
-    function ConsultHoursView({ entries, onBack, onEdit, onDeleteLocal, onAddNew, showToast }) {
-      const [selectedPerson, setSelectedPerson] = useState('ALL');
+    function ConsultHoursView({ user, entries, onApprove, onReject, onBack, onEdit, onDeleteLocal, onAddNew, showToast }) {
+      const isAdmin = user?.role === 'admin';
+      const [selectedPerson, setSelectedPerson] = useState(isAdmin ? 'ALL' : (user?.displayName || user?.username || ''));
+      const [periodMode, setPeriodMode] = useState('month'); // 'month' | 'range'
       const [selectedMonth, setSelectedMonth] = useState(getCurrentMonthISO());
+      const [dateFrom, setDateFrom] = useState(() => {
+        const now = new Date();
+        return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-01`;
+      });
+      const [dateTo, setDateTo] = useState(() => getTodayISO());
       const [deleteTarget, setDeleteTarget] = useState(null);
+
+      const scopedEntries = useMemo(() => {
+        if (isAdmin) return entries;
+        const me = normalizeUsername(user?.displayName || user?.username);
+        return entries.filter((e) => normalizeUsername(e.name) === me);
+      }, [entries, isAdmin, user]);
 
       const peopleList = useMemo(() => {
         const set = new Set();
-        entries.forEach((e) => { if (e.name?.trim()) set.add(e.name.trim()); });
+        scopedEntries.forEach((e) => { if (e.name?.trim()) set.add(e.name.trim()); });
         return Array.from(set).sort((a, b) => a.localeCompare(b, 'pt'));
-      }, [entries]);
+      }, [scopedEntries]);
 
       const filteredEntries = useMemo(
-        () => (selectedPerson === 'ALL' ? entries : entries.filter((e) => (e.name || '').trim() === selectedPerson)),
-        [entries, selectedPerson]
+        () => (!isAdmin || selectedPerson === 'ALL'
+          ? scopedEntries
+          : scopedEntries.filter((e) => (e.name || '').trim() === selectedPerson)),
+        [scopedEntries, selectedPerson, isAdmin]
       );
 
-      const monthEntries = useMemo(
-        () => filteredEntries.filter((e) => (e.date || '').startsWith(selectedMonth)).map((e) => ({ ...e, calc: calculateDayBreakdown(e.date, e.totalHours) })),
-        [filteredEntries, selectedMonth]
-      );
+      const periodEntries = useMemo(() => {
+        const hasValidRange = periodMode === 'range' && dateFrom && dateTo && dateFrom <= dateTo;
+        return filteredEntries
+          .filter((e) => {
+            const d = e.date || '';
+            if (!d) return false;
+            if (periodMode === 'range') {
+              if (dateFrom && d < dateFrom) return false;
+              if (dateTo && d > dateTo) return false;
+              return true;
+            }
+            return d.startsWith(selectedMonth);
+          })
+          .map((e) => ({ ...e, calc: calculateDayBreakdown(e.date, e.totalHours) }));
+      }, [filteredEntries, periodMode, selectedMonth, dateFrom, dateTo]);
+
+      const periodLabel = useMemo(() => {
+        if (periodMode === 'range') {
+          if (dateFrom && dateTo) return `${formatDatePT(dateFrom)} — ${formatDatePT(dateTo)}`;
+          if (dateFrom) return `A partir de ${formatDatePT(dateFrom)}`;
+          if (dateTo) return `Até ${formatDatePT(dateTo)}`;
+          return 'Todos os períodos';
+        }
+        return selectedMonth;
+      }, [periodMode, selectedMonth, dateFrom, dateTo]);
 
       const summary = useMemo(
-        () => monthEntries.reduce((acc, item) => {
-          acc.totalHours += item.calc.totalHours;
-          acc.normalHours += item.calc.normalHours;
-          acc.extraHours += item.calc.extraHours;
-          acc.saturdayHours += item.calc.saturdayHours;
+        () => periodEntries.reduce((acc, item) => {
+          const status = item.status || 'approved';
+          if (status === 'approved') {
+            acc.totalHours += item.calc.totalHours;
+            acc.normalHours += item.calc.normalHours;
+            acc.extraHours += item.calc.extraHours;
+            acc.saturdayHours += item.calc.saturdayHours;
+          } else if (status === 'pending') {
+            acc.pendingHours += item.calc.totalHours;
+          }
           return acc;
-        }, { totalHours: 0, normalHours: 0, extraHours: 0, saturdayHours: 0 }),
-        [monthEntries]
+        }, { totalHours: 0, normalHours: 0, extraHours: 0, saturdayHours: 0, pendingHours: 0 }),
+        [periodEntries]
       );
 
       return (
@@ -1000,24 +1374,71 @@
                 <Icon name="ArrowLeft" className="w-3.5 h-3.5" />
                 <span>Voltar ao Menu</span>
               </button>
-              <h2 className="text-xl sm:text-2xl font-bold text-white">Consultar Horas</h2>
+              <h2 className="text-xl sm:text-2xl font-bold text-white">
+                {isAdmin ? 'Consultar Horas' : 'As Minhas Horas'}
+              </h2>
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
-              <select
-                value={selectedPerson}
-                onChange={(e) => setSelectedPerson(e.target.value)}
-                className="px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-black text-sm font-medium"
-              >
-                <option value="ALL">Todas as pessoas</option>
-                {peopleList.map((p) => <option key={p} value={p}>{p}</option>)}
-              </select>
-              <input
-                type="month"
-                value={selectedMonth}
-                onChange={(e) => setSelectedMonth(e.target.value)}
-                className="px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-black text-sm font-medium"
-              />
+              {isAdmin && (
+                <select
+                  value={selectedPerson}
+                  onChange={(e) => setSelectedPerson(e.target.value)}
+                  className="px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-black text-sm font-medium"
+                >
+                  <option value="ALL">Todas as pessoas</option>
+                  {peopleList.map((p) => <option key={p} value={p}>{p}</option>)}
+                </select>
+              )}
+
+              <div className="inline-flex rounded-xl bg-slate-900/90 p-1 border border-slate-700">
+                <button
+                  type="button"
+                  onClick={() => setPeriodMode('month')}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition ${
+                    periodMode === 'month' ? 'bg-blue-600 text-white' : 'text-slate-300 hover:text-white'
+                  }`}
+                >
+                  Por Mês
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPeriodMode('range')}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition ${
+                    periodMode === 'range' ? 'bg-blue-600 text-white' : 'text-slate-300 hover:text-white'
+                  }`}
+                >
+                  Intervalo
+                </button>
+              </div>
+
+              {periodMode === 'month' ? (
+                <input
+                  type="month"
+                  value={selectedMonth}
+                  onChange={(e) => setSelectedMonth(e.target.value)}
+                  className="px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-black text-sm font-medium"
+                />
+              ) : (
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <input
+                    type="date"
+                    value={dateFrom}
+                    onChange={(e) => setDateFrom(e.target.value)}
+                    aria-label="Data inicial"
+                    className="px-3 py-2.5 rounded-xl border border-slate-300 bg-white text-black text-sm font-medium"
+                  />
+                  <span className="text-xs text-slate-300 font-semibold">até</span>
+                  <input
+                    type="date"
+                    value={dateTo}
+                    onChange={(e) => setDateTo(e.target.value)}
+                    aria-label="Data final"
+                    className="px-3 py-2.5 rounded-xl border border-slate-300 bg-white text-black text-sm font-medium"
+                  />
+                </div>
+              )}
+
               <button
                 type="button"
                 onClick={onAddNew}
@@ -1029,47 +1450,145 @@
             </div>
           </div>
 
+          {periodMode === 'range' && dateFrom && dateTo && dateFrom > dateTo && (
+            <div className="rounded-xl bg-amber-950/70 border border-amber-400/40 px-4 py-2.5 text-xs font-semibold text-amber-200">
+              A data inicial é superior à data final. Ajuste o intervalo para ver os registos.
+            </div>
+          )}
+
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-black">
             <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
-              <p className="text-xs font-semibold text-black/75">Total de Horas ({selectedMonth})</p>
+              <p className="text-xs font-semibold text-black/75">Total Aprovado ({periodLabel})</p>
               <p className="text-2xl font-extrabold text-black mt-1">{formatHours(summary.totalHours)}</p>
+              {summary.pendingHours > 0 && (
+                <p className="text-xs font-semibold text-amber-700 mt-1">
+                  Pendente de aprovação: {formatHours(summary.pendingHours)}
+                </p>
+              )}
             </div>
             <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
-              <p className="text-xs font-semibold text-black/75">Normais + Extra</p>
+              <p className="text-xs font-semibold text-black/75">Normais + Extra (Aprovado)</p>
               <p className="text-2xl font-extrabold text-black mt-1">{formatHours(summary.normalHours)} + {formatHours(summary.extraHours)}</p>
             </div>
             <div className="bg-amber-50 rounded-2xl border border-amber-300 p-5 shadow-sm">
-              <p className="text-xs font-semibold text-black">Sábados</p>
+              <p className="text-xs font-semibold text-black">Sábados (Aprovado)</p>
               <p className="text-2xl font-extrabold text-black mt-1">{formatHours(summary.saturdayHours)}</p>
             </div>
           </div>
 
           <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden text-black">
-            <div className="px-5 py-4 border-b border-slate-100">
-              <h3 className="text-sm font-bold text-black">Registos de {selectedMonth}</h3>
+            <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between gap-2">
+              <h3 className="text-sm font-bold text-black">Registos de {periodLabel}</h3>
+              <span className="text-xs font-semibold text-slate-500">
+                {periodEntries.length} {periodEntries.length === 1 ? 'registo' : 'registos'}
+              </span>
             </div>
-            {monthEntries.length === 0 ? (
-              <div className="p-8 text-center text-sm text-slate-500">Sem apontamentos neste mês.</div>
+            {periodEntries.length === 0 ? (
+              <div className="p-8 text-center text-sm text-slate-500">Sem apontamentos no período selecionado.</div>
             ) : (
               <div className="divide-y divide-slate-100">
-                {monthEntries.map((item) => (
-                  <div key={item.id} className={`p-4 flex items-center justify-between gap-3 ${item.calc.isSaturday ? 'bg-amber-50/40' : ''}`}>
-                    <div>
-                      <p className="text-sm font-bold text-black">{formatDatePT(item.date)} · {getDayNamePT(item.date)}</p>
-                      <p className="text-xs font-semibold text-blue-700">{item.name}</p>
-                      {item.notes && <p className="text-xs text-slate-500">{item.notes}</p>}
+                {periodEntries.map((item) => {
+                  const status = item.status || 'approved';
+                  const statusBadge =
+                    status === 'approved'
+                      ? { label: 'Aprovado', cls: 'bg-emerald-100 text-emerald-800' }
+                      : status === 'rejected'
+                      ? { label: 'Rejeitado', cls: 'bg-rose-100 text-rose-800' }
+                      : { label: 'Pendente', cls: 'bg-amber-100 text-amber-800' };
+
+                  return (
+                    <div
+                      key={item.id}
+                      className={`p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+                        item.calc.isSaturday ? 'bg-amber-50/40' : ''
+                      }`}
+                    >
+                      <div className="space-y-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="text-sm font-bold text-slate-900">
+                            {formatDatePT(item.date)} · {getDayNamePT(item.date)}
+                          </span>
+                          {isAdmin && item.name && (
+                            <span className="text-xs font-semibold text-blue-700">
+                              {item.name}
+                            </span>
+                          )}
+                          <span
+                            className={`px-2 py-0.5 rounded-full text-[11px] font-bold ${statusBadge.cls}`}
+                          >
+                            {statusBadge.label}
+                          </span>
+                        </div>
+                        {item.notes && (
+                          <p className="text-xs text-slate-600">{item.notes}</p>
+                        )}
+                        <div className="flex flex-wrap gap-3 text-xs text-slate-600">
+                          <span>Normais: {formatHours(item.calc.normalHours)}</span>
+                          {item.calc.extraHours > 0 && (
+                            <span className="text-indigo-700 font-semibold">
+                              Extra: {formatHours(item.calc.extraHours)}
+                            </span>
+                          )}
+                          {item.calc.saturdayHours > 0 && (
+                            <span className="text-amber-700 font-bold">
+                              Sábado: {formatHours(item.calc.saturdayHours)}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="flex items-center justify-between sm:justify-end gap-3 shrink-0">
+                        <div className="text-left sm:text-right">
+                          <p className="text-base font-extrabold text-slate-900">
+                            {formatHours(item.calc.totalHours)}
+                          </p>
+                          <p className="text-[11px] text-slate-500">total do dia</p>
+                        </div>
+
+                        <div className="flex items-center gap-1">
+                          {isAdmin && status === 'pending' && (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => onApprove(item.id)}
+                                className="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold"
+                              >
+                                Aprovar
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => onReject(item.id)}
+                                className="px-2.5 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold"
+                              >
+                                Rejeitar
+                              </button>
+                            </>
+                          )}
+                          {(isAdmin || status !== 'approved') && (
+                            <button
+                              type="button"
+                              onClick={() => onEdit(item)}
+                              className="p-2 rounded-lg text-slate-600 hover:bg-slate-100"
+                              title="Editar"
+                            >
+                              <Icon name="Edit3" className="w-4 h-4" />
+                            </button>
+                          )}
+                          {isAdmin && (
+                            <button
+                              type="button"
+                              onClick={() => setDeleteTarget(item)}
+                              className="p-2 rounded-lg text-red-600 hover:bg-red-50"
+                              title="Eliminar"
+                            >
+                              <Icon name="Trash2" className="w-4 h-4" />
+                            </button>
+                          )}
+                        </div>
+                      </div>
                     </div>
-                    <div className="flex items-center gap-3">
-                      <span className="text-base font-extrabold text-black">{formatHours(item.calc.totalHours)}</span>
-                      <button type="button" onClick={() => onEdit(item)} className="p-2 rounded-lg text-slate-600 hover:bg-slate-100">
-                        <Icon name="Edit3" className="w-4 h-4" />
-                      </button>
-                      <button type="button" onClick={() => setDeleteTarget(item)} className="p-2 rounded-lg text-red-600 hover:bg-red-50">
-                        <Icon name="Trash2" className="w-4 h-4" />
-                      </button>
-                    </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             )}
           </div>
@@ -1079,10 +1598,18 @@
               <div className="bg-white rounded-2xl border border-slate-200 max-w-sm w-full p-6 shadow-2xl space-y-4 text-black">
                 <h3 className="text-base font-bold">Eliminar registo?</h3>
                 <p className="text-sm text-slate-700">
-                  Eliminar o apontamento de <strong>{deleteTarget.name}</strong> ({formatDatePT(deleteTarget.date)})?
+                  Tem a certeza de que pretende eliminar o apontamento de{' '}
+                  <strong>{deleteTarget.name}</strong> no dia{' '}
+                  <strong>{formatDatePT(deleteTarget.date)}</strong>?
                 </p>
                 <div className="flex justify-end gap-2">
-                  <button type="button" onClick={() => setDeleteTarget(null)} className="px-4 py-2 rounded-xl border border-slate-300 text-sm font-semibold">Cancelar</button>
+                  <button
+                    type="button"
+                    onClick={() => setDeleteTarget(null)}
+                    className="px-4 py-2 rounded-xl border border-slate-300 text-sm font-semibold"
+                  >
+                    Cancelar
+                  </button>
                   <button
                     type="button"
                     onClick={() => {
@@ -1090,7 +1617,7 @@
                       setDeleteTarget(null);
                       showToast('Registo eliminado.');
                     }}
-                    className="px-4 py-2 rounded-xl bg-red-600 text-white text-sm font-semibold"
+                    className="px-4 py-2 rounded-xl bg-red-600 hover:bg-red-700 text-white text-sm font-semibold"
                   >
                     Eliminar
                   </button>
@@ -1105,19 +1632,103 @@
     // ==========================================
     // 9. CONFIGURAÇÕES
     // ==========================================
-    function SettingsView({ onBack }) {
+    function SettingsView({ user, users = [], onResetEmployeePassword, onBack }) {
+      const isAdmin = user?.role === 'admin';
+      const [resetTarget, setResetTarget] = useState(null);
+
       return (
-        <div className="max-w-lg mx-auto space-y-6">
+        <div className="max-w-2xl mx-auto space-y-6">
           <button type="button" onClick={onBack} className="inline-flex items-center gap-2 text-sm font-medium text-slate-200 hover:text-white">
             <Icon name="ArrowLeft" className="w-4 h-4" />
             <span>Voltar ao Menu</span>
           </button>
-          <div className="bg-white rounded-3xl border border-slate-200 shadow-sm p-6 sm:p-8 text-black space-y-2">
-            <h2 className="text-xl font-bold text-black">Configurações</h2>
-            <p className="text-sm text-slate-700">
-              Os dados desta versão estão guardados localmente no navegador (`localStorage`), prontos a usar na Vercel sem configuração extra.
-            </p>
+          <div className="bg-white rounded-3xl border border-slate-200 shadow-sm p-6 sm:p-8 text-black space-y-5">
+            <div className="space-y-1">
+              <h2 className="text-xl font-bold text-black">Configurações</h2>
+              <p className="text-sm text-slate-700">
+                {isAdmin
+                  ? `Gestão de utilizadores e reset de palavras-passe (password inicial: ${DEFAULT_EMPLOYEE_PASSWORD}, com alteração obrigatória no próximo login).`
+                  : 'Sessão de funcionário ativa: acesso restrito aos seus apontamentos e histórico.'}
+              </p>
+            </div>
+
+            {isAdmin && (
+              <div className="space-y-2">
+                <div className="flex items-center justify-between">
+                  <h3 className="text-sm font-bold text-black">Todos os Utilizadores</h3>
+                  <span className="text-xs font-semibold text-slate-500">
+                    {users.length} {users.length === 1 ? 'conta' : 'contas'}
+                  </span>
+                </div>
+                {users.length === 0 ? (
+                  <p className="text-xs text-slate-500">Ainda não existem utilizadores registados.</p>
+                ) : (
+                  <div className="divide-y divide-slate-100 border border-slate-200 rounded-2xl overflow-hidden">
+                    {users.map((u) => (
+                      <div key={u.username} className="p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <div>
+                          <div className="flex items-center gap-2">
+                            <p className="text-sm font-bold text-black">{u.displayName || u.username}</p>
+                            <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${
+                              u.role === 'admin'
+                                ? 'bg-blue-100 text-blue-800'
+                                : 'bg-slate-100 text-slate-700'
+                            }`}>
+                              {u.role === 'admin' ? 'Admin' : 'Funcionário'}
+                            </span>
+                          </div>
+                          <p className="text-xs text-slate-600">
+                            user: <span className="font-semibold">{u.username}</span> ·{' '}
+                            {u.mustChangePassword
+                              ? 'Aguarda alteração de password no próximo login'
+                              : 'Password ativa'}
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setResetTarget(u)}
+                          className="px-3 py-1.5 rounded-xl border border-slate-300 text-xs font-semibold hover:bg-slate-50 shrink-0"
+                        >
+                          Reset Password
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
           </div>
+
+          {isAdmin && resetTarget && (
+            <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
+              <div className="bg-white rounded-2xl border border-slate-200 max-w-sm w-full p-6 shadow-2xl space-y-4 text-black">
+                <h3 className="text-base font-bold">Repor palavra-passe?</h3>
+                <p className="text-sm text-slate-700">
+                  A palavra-passe de <strong>{resetTarget.displayName || resetTarget.username}</strong> ({resetTarget.username}) será reposta para{' '}
+                  <strong>{DEFAULT_EMPLOYEE_PASSWORD}</strong> e terá de ser alterada no próximo login.
+                </p>
+                <div className="flex justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setResetTarget(null)}
+                    className="px-4 py-2 rounded-xl border border-slate-300 text-sm font-semibold"
+                  >
+                    Cancelar
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onResetEmployeePassword(resetTarget.username);
+                      setResetTarget(null);
+                    }}
+                    className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold"
+                  >
+                    Confirmar Reset
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
         </div>
       );
     }
