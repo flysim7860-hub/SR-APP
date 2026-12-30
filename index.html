@@ -24,30 +24,35 @@
     const USERS_STORAGE_KEY = `sr_horas_users_${appId}`;
 
     // ==========================================
-    // 1. ERROR BOUNDARY
+    // 1. ERROR BOUNDARY & ÍCONES
     // ==========================================
     class AppErrorBoundary extends React.Component {
       constructor(props) {
         super(props);
         this.state = { hasError: false, errorMessage: '' };
       }
+
       static getDerivedStateFromError(error) {
-        return {
-          hasError: true,
-          errorMessage: error?.message ? String(error.message) : 'Erro inesperado',
-        };
+        const msg =
+          error && typeof error === 'object' && 'message' in error
+            ? String(error.message)
+            : String(error || 'Erro inesperado');
+        return { hasError: true, errorMessage: msg };
       }
+
       render() {
         if (this.state.hasError) {
           return (
-            <div className="min-h-screen bg-slate-50 flex items-center justify-center p-4">
-              <div className="max-w-md w-full bg-white rounded-2xl border border-slate-200 p-6 shadow-sm text-center space-y-4">
-                <h2 className="text-lg font-bold text-slate-900">Algo correu mal</h2>
-                <p className="text-sm text-slate-600 break-words">{this.state.errorMessage}</p>
+            <div className="min-h-screen bg-slate-950 flex items-center justify-center p-4">
+              <div className="max-w-md w-full bg-slate-900 rounded-2xl border border-slate-800 p-6 text-center space-y-4">
+                <h2 className="text-lg font-bold text-white">Algo correu mal</h2>
+                <p className="text-sm text-slate-300 break-words">
+                  {this.state.errorMessage || 'Ocorreu um erro inesperado na interface.'}
+                </p>
                 <button
                   type="button"
                   onClick={() => this.setState({ hasError: false, errorMessage: '' })}
-                  className="px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold transition"
+                  className="px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-sm font-semibold transition"
                 >
                   Tentar novamente
                 </button>
@@ -59,9 +64,6 @@
       }
     }
 
-    // ==========================================
-    // 2. ÍCONES SVG & LOGÓTIPO
-    // ==========================================
     function Icon({ name, className = 'w-5 h-5' }) {
       switch (name) {
         case 'LogOut':
@@ -230,7 +232,7 @@
     }
 
     // ==========================================
-    // 3. UTILITÁRIOS & ARMAZENAMENTO LOCAL
+    // 2. UTILITÁRIOS & ARMAZENAMENTO LOCAL
     // ==========================================
     const loadSharedLocalData = () => {
       try {
@@ -255,7 +257,6 @@
     const normalizeUsername = (name) => String(name || '').trim().toLowerCase();
 
     const hashPasswordSimple = (pwd) => {
-      // Hash leve apenas para armazenamento local no navegador (sem backend)
       let h = 2166136261;
       const str = String(pwd || '');
       for (let i = 0; i < str.length; i++) {
@@ -347,7 +348,7 @@
     };
 
     // ==========================================
-    // 4. COMPONENTE PRINCIPAL
+    // 3. COMPONENTE PRINCIPAL
     // ==========================================
     function App() {
       const [user, setUser] = useState(null);
@@ -470,7 +471,6 @@
       return (
         <AppErrorBoundary>
           <div className="relative min-h-screen bg-[#090d14] text-slate-100 flex flex-col overflow-x-hidden">
-            {/* Background Service Technique */}
             <div aria-hidden="true" className="pointer-events-none fixed inset-0 z-0 overflow-hidden">
               <div className="absolute inset-0 bg-gradient-to-b from-[#0a111e] via-[#0d1728] to-[#080e18]" />
               <div className="absolute top-0 inset-x-0 h-[28rem] bg-[radial-gradient(ellipse_at_top,rgba(37,99,235,0.22),transparent_70%)]" />
@@ -731,10 +731,7 @@
                         setUsers(updatedUsers);
 
                         const removedNames = new Set(
-                          [
-                            target,
-                            normalizeUsername(removedAccount?.displayName || ''),
-                          ].filter(Boolean)
+                          [target, normalizeUsername(removedAccount?.displayName || '')].filter(Boolean)
                         );
                         const nextNames = savedNames.filter(
                           (n) => !removedNames.has(normalizeUsername(n))
@@ -759,7 +756,7 @@
     }
 
     // ==========================================
-    // 5. ECRÃ DE AUTENTICAÇÃO & 1.º LOGIN
+    // 4. AUTENTICAÇÃO & 1.º LOGIN
     // ==========================================
     function AuthScreen({ onLoginSuccess, showToast }) {
       const [identifier, setIdentifier] = useState('');
@@ -925,7 +922,7 @@
     }
 
     // ==========================================
-    // 6. MENU PRINCIPAL
+    // 5. MENU PRINCIPAL
     // ==========================================
     function MainMenu({ user, entries, onNavigate }) {
       const isAdmin = user?.role === 'admin';
@@ -948,6 +945,10 @@
         );
         return filtered.reduce(
           (acc, entry) => {
+            if (entry.isAbsence) {
+              acc.absences += 1;
+              return acc;
+            }
             const calc = calculateDayBreakdown(entry.date, entry.totalHours);
             acc.totalHours += calc.totalHours;
             acc.normalHours += calc.normalHours;
@@ -956,7 +957,7 @@
             acc.count += 1;
             return acc;
           },
-          { totalHours: 0, normalHours: 0, extraHours: 0, saturdayHours: 0, count: 0 }
+          { totalHours: 0, normalHours: 0, extraHours: 0, saturdayHours: 0, count: 0, absences: 0 }
         );
       }, [visibleEntries, currentMonth]);
 
@@ -995,7 +996,7 @@
                 <span className="text-[11px] font-semibold uppercase tracking-widest text-sky-200/90">Registo Rápido</span>
                 <h3 className="text-xl sm:text-2xl font-bold leading-snug mt-1">Apontar Horas Trabalhadas</h3>
                 <p className="text-sky-100/90 text-sm mt-2 leading-relaxed">
-                  Registe rapidamente o turno (2h a 10h ou sábado) com divisão automática.
+                  Registe rapidamente o turno (2h a 10h, sábado ou falta) com divisão automática.
                 </p>
               </div>
             </button>
@@ -1012,7 +1013,7 @@
                 <span className="text-[11px] font-semibold uppercase tracking-widest text-sky-300">Relatórios &amp; Histórico</span>
                 <h3 className="text-xl sm:text-2xl font-bold text-white leading-snug mt-1">Consultar Horas</h3>
                 <p className="text-slate-200 text-sm mt-2 leading-relaxed">
-                  Veja o resumo do mês, histórico mensal, horas extra e sábados em separado.
+                  Veja o resumo do mês, histórico por período, horas extra, faltas e sábados.
                 </p>
               </div>
             </button>
@@ -1025,11 +1026,11 @@
                 Resumo Validado do Mês Atual ({currentMonth})
               </h3>
               <span className="text-xs font-semibold text-slate-400">
-                {monthStats.count} {monthStats.count === 1 ? 'registo aprovado' : 'registos aprovados'}
+                {monthStats.count} {monthStats.count === 1 ? 'registo' : 'registos'}
               </span>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
               <div className="p-4 rounded-xl bg-slate-900/80 border border-slate-800">
                 <p className="text-xs font-medium text-slate-400">Total de Horas</p>
                 <p className="text-xl font-bold text-white mt-1">{formatHours(monthStats.totalHours)}</p>
@@ -1047,6 +1048,15 @@
                 </p>
                 <p className="text-xl font-bold text-amber-400 mt-1">{formatHours(monthStats.saturdayHours)}</p>
               </div>
+              <div className="p-4 rounded-xl bg-rose-950/50 border border-rose-500/35">
+                <p className="text-xs font-semibold text-rose-300 flex items-center gap-1">
+                  <Icon name="AlertCircle" className="w-3.5 h-3.5" />
+                  Faltas
+                </p>
+                <p className="text-xl font-bold text-rose-400 mt-1">
+                  {monthStats.absences} {monthStats.absences === 1 ? 'falta' : 'faltas'}
+                </p>
+              </div>
             </div>
           </div>
         </div>
@@ -1054,25 +1064,49 @@
     }
 
     // ==========================================
-    // 7. APONTAR HORAS TRABALHADAS
+    // 6. APONTAR HORAS / FALTA
     // ==========================================
     const QUICK_HOURS = [2, 3, 4, 5, 6, 7, 8, 9, 10];
 
-    function LogHoursView({ user, editingEntry, savedNames = [], entries = [], onSaveLocal, onAddName, onBack, onSaved, showToast }) {
+    function LogHoursView({
+      user,
+      editingEntry,
+      savedNames = [],
+      entries = [],
+      onSaveLocal,
+      onAddName,
+      onBack,
+      onSaved,
+      showToast,
+    }) {
       const isAdmin = user?.role === 'admin';
-      const defaultName = isAdmin
-        ? (editingEntry?.name || savedNames[0] || '')
-        : (user?.displayName || user?.username || '');
-
-      const [name, setName] = useState(defaultName);
+      const [name, setName] = useState(
+        isAdmin ? (editingEntry?.name || savedNames[0] || '') : (user?.displayName || user?.username || '')
+      );
       const [newNameInput, setNewNameInput] = useState('');
       const [showAddName, setShowAddName] = useState(false);
       const [date, setDate] = useState(editingEntry?.date || getTodayISO());
-      const [totalHours, setTotalHours] = useState(editingEntry?.totalHours !== undefined ? String(editingEntry.totalHours) : '8');
+      const [isAbsence, setIsAbsence] = useState(Boolean(editingEntry?.isAbsence));
+      const [totalHours, setTotalHours] = useState(
+        editingEntry?.isAbsence ? '0' : (editingEntry?.totalHours !== undefined ? String(editingEntry.totalHours) : '8')
+      );
       const [notes, setNotes] = useState(editingEntry?.notes || '');
       const [duplicateConflict, setDuplicateConflict] = useState(null);
 
-      const preview = useMemo(() => calculateDayBreakdown(date, totalHours), [date, totalHours]);
+      useEffect(() => {
+        if (!isAdmin) {
+          setName(user?.displayName || user?.username || '');
+          return;
+        }
+        if (!name && savedNames.length > 0 && !editingEntry) {
+          setName(savedNames[0]);
+        }
+      }, [isAdmin, user, savedNames, editingEntry, name]);
+
+      const preview = useMemo(
+        () => calculateDayBreakdown(date, isAbsence ? 0 : totalHours),
+        [date, isAbsence, totalHours]
+      );
 
       const handleAddNameConfirm = () => {
         if (!isAdmin) return;
@@ -1085,34 +1119,44 @@
       };
 
       const commitSave = (replaceEntryId = null) => {
-        const cleanName = isAdmin ? name.trim() : (user?.displayName || user?.username || '');
-        const hoursNum = Number(totalHours);
-        if (!cleanName || !date || !Number.isFinite(hoursNum) || hoursNum <= 0 || hoursNum > 24) {
-          showToast('Verifique os dados introduzidos.', 'error');
+        const cleanName = isAdmin ? name.trim() : (user?.displayName || user?.username || '').trim();
+        const hoursNum = isAbsence ? 0 : Number(totalHours);
+
+        if (!cleanName) {
+          showToast('Selecione ou adicione um nome.', 'error');
           return;
         }
-        onSaveLocal(
-          {
-            name: cleanName,
-            date,
-            totalHours: hoursNum,
-            notes: notes.trim(),
-            createdBy: user?.username || 'admin',
-            status: isAdmin ? (editingEntry?.status || 'approved') : 'pending',
-            updatedAt: new Date().toISOString(),
-          },
-          editingEntry?.id || null,
-          replaceEntryId
-        );
+        if (!date) {
+          showToast('Selecione uma data.', 'error');
+          return;
+        }
+        if (!isAbsence && (!Number.isFinite(hoursNum) || hoursNum <= 0 || hoursNum > 24)) {
+          showToast('Indique um número de horas válido (entre 0.5 e 24).', 'error');
+          return;
+        }
+
+        const payload = {
+          name: cleanName,
+          date,
+          isAbsence,
+          totalHours: hoursNum,
+          notes: notes.trim(),
+          updatedAt: new Date().toISOString(),
+        };
+
+        onSaveLocal(payload, editingEntry?.id || null, replaceEntryId);
         setDuplicateConflict(null);
         onSaved();
       };
 
       const handleSave = (e) => {
         e.preventDefault();
+        const cleanName = isAdmin ? name.trim() : (user?.displayName || user?.username || '').trim();
         if (!editingEntry) {
           const existing = entries.find(
-            (item) => item.date === date && (item.name || '').trim().toLowerCase() === name.trim().toLowerCase()
+            (item) =>
+              item.date === date &&
+              normalizeUsername(item.name) === normalizeUsername(cleanName)
           );
           if (existing) {
             setDuplicateConflict(existing);
@@ -1133,14 +1177,16 @@
             <span>Voltar ao Menu</span>
           </button>
 
-          <div className="bg-white rounded-3xl border border-slate-200 shadow-sm overflow-hidden text-black">
+          <div className="bg-white rounded-3xl border border-slate-200 shadow-sm overflow-hidden">
             <div className="px-6 py-5 border-b border-slate-100 flex items-center justify-between gap-3">
               <div>
-                <h2 className="text-xl font-bold text-black">
+                <h2 className="text-xl font-bold text-slate-900">
                   {editingEntry ? 'Editar Apontamento' : 'Apontar Horas Trabalhadas'}
                 </h2>
-                <p className="text-xs text-slate-600 mt-0.5">
-                  Escolha a pessoa, a data e o total de horas do turno.
+                <p className="text-xs text-slate-500 mt-0.5">
+                  {isAdmin
+                    ? 'Escolha a pessoa, a data e o turno (ou Falta). Novos nomes criam conta automaticamente.'
+                    : 'Os seus apontamentos ficam pendentes até aprovação do Admin.'}
                 </p>
               </div>
               {preview.isSaturday && (
@@ -1152,10 +1198,10 @@
             </div>
 
             <form onSubmit={handleSave} className="p-6 space-y-6 text-black">
-              <div className="space-y-2">
-                <div className="flex items-center justify-between">
-                  <label className="block text-xs font-semibold text-black">Nome</label>
-                  {isAdmin && (
+              {isAdmin ? (
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between">
+                    <label className="block text-xs font-semibold text-black">Nome</label>
                     <button
                       type="button"
                       onClick={() => setShowAddName((v) => !v)}
@@ -1163,24 +1209,15 @@
                     >
                       {showAddName ? 'Cancelar' : '+ Adicionar nome'}
                     </button>
-                  )}
-                </div>
+                  </div>
 
-                {!isAdmin ? (
-                  <input
-                    type="text"
-                    readOnly
-                    value={user?.displayName || user?.username || ''}
-                    className="w-full px-4 py-2.5 rounded-xl border border-slate-200 bg-slate-100 text-black text-sm font-semibold"
-                  />
-                ) : showAddName ? (
-                  <div className="space-y-1.5">
+                  {showAddName ? (
                     <div className="flex gap-2">
                       <input
                         type="text"
                         value={newNameInput}
                         onChange={(e) => setNewNameInput(e.target.value)}
-                        placeholder="Nome do trabalhador"
+                        placeholder="Nome do funcionário"
                         className="flex-1 px-4 py-2.5 rounded-xl border border-slate-300 bg-white text-black text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
                       />
                       <button
@@ -1191,77 +1228,134 @@
                         Guardar
                       </button>
                     </div>
-                    <p className="text-[11px] text-slate-600">
-                      Cria automaticamente conta com password inicial <strong>{DEFAULT_EMPLOYEE_PASSWORD}</strong> (alteração obrigatória no 1.º login).
-                    </p>
-                  </div>
-                ) : (
-                  <select
-                    value={name}
-                    onChange={(e) => setName(e.target.value)}
-                    required
-                    className="w-full px-4 py-2.5 rounded-xl border border-slate-300 bg-white text-black text-sm font-medium focus:outline-none focus:ring-2 focus:ring-blue-500"
-                  >
-                    <option value="">Selecione um nome...</option>
-                    {savedNames.map((n) => (
-                      <option key={n} value={n}>{n}</option>
-                    ))}
-                  </select>
-                )}
-              </div>
+                  ) : (
+                    <select
+                      value={name}
+                      onChange={(e) => setName(e.target.value)}
+                      required
+                      className="w-full px-4 py-2.5 rounded-xl border border-slate-300 bg-white text-black text-sm font-medium focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    >
+                      <option value="">Selecione um nome...</option>
+                      {savedNames.map((n) => (
+                        <option key={n} value={n}>
+                          {n}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                </div>
+              ) : (
+                <div>
+                  <label className="block text-xs font-semibold text-black mb-1.5">Funcionário</label>
+                  <input
+                    type="text"
+                    readOnly
+                    value={user?.displayName || user?.username || ''}
+                    className="w-full px-4 py-2.5 rounded-xl border border-slate-200 bg-slate-100 text-black text-sm font-semibold"
+                  />
+                </div>
+              )}
 
               <div>
                 <label className="block text-xs font-semibold text-black mb-1.5">Data</label>
-                <input
-                  type="date"
-                  required
-                  value={date}
-                  onChange={(e) => setDate(e.target.value)}
-                  className="w-full px-4 py-2.5 rounded-xl border border-slate-300 bg-white text-black text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-                />
+                <div className="relative">
+                  <Icon
+                    name="Calendar"
+                    className="w-4 h-4 text-black/60 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                  />
+                  <input
+                    type="date"
+                    required
+                    value={date}
+                    onChange={(e) => setDate(e.target.value)}
+                    className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-300 bg-white text-black text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  />
+                </div>
                 <p className="text-xs text-black/75 mt-1.5">
-                  Dia selecionado: <span className="font-semibold">{getDayNamePT(date)}</span>
+                  Dia selecionado:{' '}
+                  <span className={`font-semibold ${preview.isSaturday ? 'text-amber-900' : 'text-black'}`}>
+                    {getDayNamePT(date)}
+                  </span>
+                  {preview.isSaturday && ' (registo de sábado)'}
                 </p>
               </div>
 
-              <div className="space-y-2">
-                <label className="block text-xs font-semibold text-black">Seleção rápida de horas</label>
-                <div className="grid grid-cols-3 sm:grid-cols-5 gap-2">
-                  {QUICK_HOURS.map((h) => {
-                    const active = Number(totalHours) === h;
-                    return (
-                      <button
-                        key={h}
-                        type="button"
-                        onClick={() => setTotalHours(String(h))}
-                        className={`py-2.5 rounded-xl text-sm font-bold border transition ${
-                          active
-                            ? preview.isSaturday
-                              ? 'bg-amber-600 text-white border-amber-600'
-                              : 'bg-blue-600 text-white border-blue-600'
-                            : 'bg-slate-50 text-black border-slate-200 hover:bg-slate-100'
-                        }`}
-                      >
-                        {h}h
-                      </button>
-                    );
-                  })}
+              <div>
+                <label className="block text-xs font-semibold text-black mb-1.5">Tipo de registo</label>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsAbsence(false);
+                      if (Number(totalHours) <= 0) setTotalHours('8');
+                    }}
+                    className={`py-2.5 rounded-xl text-sm font-bold border transition ${
+                      !isAbsence
+                        ? 'bg-blue-600 text-white border-blue-600'
+                        : 'bg-slate-50 text-black border-slate-200 hover:bg-slate-100'
+                    }`}
+                  >
+                    Horas Trabalhadas
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsAbsence(true);
+                      setTotalHours('0');
+                    }}
+                    className={`py-2.5 rounded-xl text-sm font-bold border transition ${
+                      isAbsence
+                        ? 'bg-rose-600 text-white border-rose-600'
+                        : 'bg-slate-50 text-black border-slate-200 hover:bg-slate-100'
+                    }`}
+                  >
+                    Falta
+                  </button>
                 </div>
               </div>
 
-              <div>
-                <label className="block text-xs font-semibold text-black mb-1.5">Total de Horas Trabalhadas</label>
-                <input
-                  type="number"
-                  step="0.5"
-                  min="0.5"
-                  max="24"
-                  required
-                  value={totalHours}
-                  onChange={(e) => setTotalHours(e.target.value)}
-                  className="w-full px-4 py-2.5 rounded-xl border border-slate-300 bg-white text-black text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-blue-500"
-                />
-              </div>
+              {!isAbsence && (
+                <div className="space-y-2">
+                  <label className="block text-xs font-semibold text-black">Seleção rápida de horas</label>
+                  <div className="grid grid-cols-3 sm:grid-cols-5 gap-2">
+                    {QUICK_HOURS.map((h) => {
+                      const active = Number(totalHours) === h;
+                      return (
+                        <button
+                          key={h}
+                          type="button"
+                          onClick={() => setTotalHours(String(h))}
+                          className={`py-2.5 rounded-xl text-sm font-bold border transition ${
+                            active
+                              ? preview.isSaturday
+                                ? 'bg-amber-600 text-white border-amber-600'
+                                : 'bg-blue-600 text-white border-blue-600'
+                              : 'bg-slate-50 text-black border-slate-200 hover:bg-slate-100'
+                          }`}
+                        >
+                          {h}h
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {!isAbsence && (
+                <div>
+                  <label className="block text-xs font-semibold text-black mb-1.5">Total de Horas Trabalhadas</label>
+                  <input
+                    type="number"
+                    step="0.5"
+                    min="0.5"
+                    max="24"
+                    required
+                    value={totalHours}
+                    onChange={(e) => setTotalHours(e.target.value)}
+                    className="w-full px-4 py-2.5 rounded-xl border border-slate-300 bg-white text-black text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  />
+                </div>
+              )}
 
               <div>
                 <label className="block text-xs font-semibold text-black mb-1.5">Observações (opcional)</label>
@@ -1269,7 +1363,7 @@
                   type="text"
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
-                  placeholder="Ex.: Linha B, montagem..."
+                  placeholder={isAbsence ? 'Ex.: Falta justificada, doença...' : 'Ex.: Linha B, montagem...'}
                   className="w-full px-4 py-2.5 rounded-xl border border-slate-300 bg-white text-black text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
                 />
               </div>
@@ -1296,7 +1390,7 @@
                 className="w-full py-3.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-sm shadow-lg flex items-center justify-center gap-2 transition"
               >
                 <Icon name="Save" className="w-4 h-4" />
-                <span>{editingEntry ? 'Guardar Alterações' : 'Guardar Horas'}</span>
+                <span>{editingEntry ? 'Guardar Alterações' : 'Guardar Registo'}</span>
               </button>
             </form>
           </div>
@@ -1307,7 +1401,8 @@
                 <h3 className="text-base font-bold">Apontamento duplicado detetado</h3>
                 <p className="text-sm text-slate-700">
                   Já existe um registo para <strong>{duplicateConflict.name}</strong> no dia{' '}
-                  <strong>{formatDatePT(duplicateConflict.date)}</strong> ({formatHours(duplicateConflict.totalHours)}). Pretende substituir?
+                  <strong>{formatDatePT(duplicateConflict.date)}</strong> (
+                  {duplicateConflict.isAbsence ? 'Falta' : formatHours(duplicateConflict.totalHours)}). Pretende substituir?
                 </p>
                 <div className="flex justify-end gap-2">
                   <button type="button" onClick={() => setDuplicateConflict(null)} className="px-4 py-2 rounded-xl border border-slate-300 text-sm font-semibold">Cancelar</button>
@@ -1321,12 +1416,12 @@
     }
 
     // ==========================================
-    // 8. CONSULTAR HORAS
+    // 7. CONSULTAR HORAS
     // ==========================================
     function ConsultHoursView({ user, entries, onApprove, onReject, onBack, onEdit, onDeleteLocal, onAddNew, showToast }) {
       const isAdmin = user?.role === 'admin';
       const [selectedPerson, setSelectedPerson] = useState(isAdmin ? 'ALL' : (user?.displayName || user?.username || ''));
-      const [periodMode, setPeriodMode] = useState('month'); // 'month' | 'range'
+      const [periodMode, setPeriodMode] = useState('month');
       const [selectedMonth, setSelectedMonth] = useState(getCurrentMonthISO());
       const [dateFrom, setDateFrom] = useState(() => {
         const now = new Date();
@@ -1355,7 +1450,6 @@
       );
 
       const periodEntries = useMemo(() => {
-        const hasValidRange = periodMode === 'range' && dateFrom && dateTo && dateFrom <= dateTo;
         return filteredEntries
           .filter((e) => {
             const d = e.date || '';
@@ -1367,7 +1461,7 @@
             }
             return d.startsWith(selectedMonth);
           })
-          .map((e) => ({ ...e, calc: calculateDayBreakdown(e.date, e.totalHours) }));
+          .map((e) => ({ ...e, calc: calculateDayBreakdown(e.date, e.isAbsence ? 0 : e.totalHours) }));
       }, [filteredEntries, periodMode, selectedMonth, dateFrom, dateTo]);
 
       const periodLabel = useMemo(() => {
@@ -1384,15 +1478,20 @@
         () => periodEntries.reduce((acc, item) => {
           const status = item.status || 'approved';
           if (status === 'approved') {
-            acc.totalHours += item.calc.totalHours;
-            acc.normalHours += item.calc.normalHours;
-            acc.extraHours += item.calc.extraHours;
-            acc.saturdayHours += item.calc.saturdayHours;
+            if (item.isAbsence) {
+              acc.absencesCount += 1;
+            } else {
+              acc.totalHours += item.calc.totalHours;
+              acc.normalHours += item.calc.normalHours;
+              acc.extraHours += item.calc.extraHours;
+              acc.saturdayHours += item.calc.saturdayHours;
+            }
           } else if (status === 'pending') {
-            acc.pendingHours += item.calc.totalHours;
+            if (item.isAbsence) acc.pendingAbsences += 1;
+            else acc.pendingHours += item.calc.totalHours;
           }
           return acc;
-        }, { totalHours: 0, normalHours: 0, extraHours: 0, saturdayHours: 0, pendingHours: 0 }),
+        }, { totalHours: 0, normalHours: 0, extraHours: 0, saturdayHours: 0, pendingHours: 0, absencesCount: 0, pendingAbsences: 0 }),
         [periodEntries]
       );
 
@@ -1490,9 +1589,13 @@
             <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
               <p className="text-xs font-semibold text-black/75">Total Aprovado ({periodLabel})</p>
               <p className="text-2xl font-extrabold text-black mt-1">{formatHours(summary.totalHours)}</p>
-              {summary.pendingHours > 0 && (
-                <p className="text-xs font-semibold text-amber-700 mt-1">
-                  Pendente de aprovação: {formatHours(summary.pendingHours)}
+              <p className="text-xs font-semibold text-rose-700 mt-1">
+                Faltas aprovadas: {summary.absencesCount}
+              </p>
+              {(summary.pendingHours > 0 || summary.pendingAbsences > 0) && (
+                <p className="text-xs font-semibold text-amber-700 mt-0.5">
+                  Pendente: {formatHours(summary.pendingHours)}
+                  {summary.pendingAbsences > 0 ? ` · ${summary.pendingAbsences} falta(s)` : ''}
                 </p>
               )}
             </div>
@@ -1543,36 +1646,26 @@
                               {item.name}
                             </span>
                           )}
-                          <span
-                            className={`px-2 py-0.5 rounded-full text-[11px] font-bold ${statusBadge.cls}`}
-                          >
+                          <span className={`px-2 py-0.5 rounded-full text-[11px] font-bold ${statusBadge.cls}`}>
                             {statusBadge.label}
                           </span>
+                          {item.isAbsence && (
+                            <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-rose-100 text-rose-800">
+                              Falta
+                            </span>
+                          )}
                         </div>
                         {item.notes && (
-                          <p className="text-xs text-slate-600">{item.notes}</p>
+                          <p className="text-xs text-slate-500">{item.notes}</p>
                         )}
-                        <div className="flex flex-wrap gap-3 text-xs text-slate-600">
-                          <span>Normais: {formatHours(item.calc.normalHours)}</span>
-                          {item.calc.extraHours > 0 && (
-                            <span className="text-indigo-700 font-semibold">
-                              Extra: {formatHours(item.calc.extraHours)}
-                            </span>
-                          )}
-                          {item.calc.saturdayHours > 0 && (
-                            <span className="text-amber-700 font-bold">
-                              Sábado: {formatHours(item.calc.saturdayHours)}
-                            </span>
-                          )}
-                        </div>
                       </div>
 
                       <div className="flex items-center justify-between sm:justify-end gap-3 shrink-0">
                         <div className="text-left sm:text-right">
-                          <p className="text-base font-extrabold text-slate-900">
-                            {formatHours(item.calc.totalHours)}
+                          <p className={`text-base font-extrabold ${item.isAbsence ? 'text-rose-700' : 'text-slate-900'}`}>
+                            {item.isAbsence ? 'Falta' : formatHours(item.calc.totalHours)}
                           </p>
-                          <p className="text-[11px] text-slate-500">total do dia</p>
+                          <p className="text-[11px] text-slate-500">{item.isAbsence ? '0h' : 'total do dia'}</p>
                         </div>
 
                         <div className="flex items-center gap-1">
@@ -1660,7 +1753,7 @@
     }
 
     // ==========================================
-    // 9. CONFIGURAÇÕES
+    // 8. CONFIGURAÇÕES
     // ==========================================
     function SettingsView({ user, users = [], onResetEmployeePassword, onDeleteEmployee, onBack }) {
       const isAdmin = user?.role === 'admin';
