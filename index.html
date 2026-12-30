@@ -713,6 +713,36 @@
                           `Password de "${username}" reposta para ${DEFAULT_EMPLOYEE_PASSWORD} (alteração obrigatória no próximo login).`
                         );
                       }}
+                      onDeleteEmployee={(username) => {
+                        if (!isAdmin) return;
+                        const target = normalizeUsername(username);
+                        if (target === 'admin') {
+                          showToast('Não é possível eliminar a conta Admin.', 'error');
+                          return;
+                        }
+                        const currentUsers = loadUsersLocal();
+                        const removedAccount = currentUsers.find(
+                          (u) => normalizeUsername(u.username) === target
+                        );
+                        const updatedUsers = currentUsers.filter(
+                          (u) => normalizeUsername(u.username) !== target
+                        );
+                        saveUsersLocal(updatedUsers);
+                        setUsers(updatedUsers);
+
+                        const removedNames = new Set(
+                          [
+                            target,
+                            normalizeUsername(removedAccount?.displayName || ''),
+                          ].filter(Boolean)
+                        );
+                        const nextNames = savedNames.filter(
+                          (n) => !removedNames.has(normalizeUsername(n))
+                        );
+                        setSavedNames(nextNames);
+                        persistLocalSnapshot(entries, nextNames);
+                        showToast(`Funcionário "${removedAccount?.displayName || username}" eliminado.`);
+                      }}
                       onBack={() => setCurrentView('menu')}
                     />
                   )}
@@ -1632,9 +1662,10 @@
     // ==========================================
     // 9. CONFIGURAÇÕES
     // ==========================================
-    function SettingsView({ user, users = [], onResetEmployeePassword, onBack }) {
+    function SettingsView({ user, users = [], onResetEmployeePassword, onDeleteEmployee, onBack }) {
       const isAdmin = user?.role === 'admin';
       const [resetTarget, setResetTarget] = useState(null);
+      const [deleteTarget, setDeleteTarget] = useState(null);
 
       return (
         <div className="max-w-2xl mx-auto space-y-6">
@@ -1684,13 +1715,24 @@
                               : 'Password ativa'}
                           </p>
                         </div>
-                        <button
-                          type="button"
-                          onClick={() => setResetTarget(u)}
-                          className="px-3 py-1.5 rounded-xl border border-slate-300 text-xs font-semibold hover:bg-slate-50 shrink-0"
-                        >
-                          Reset Password
-                        </button>
+                        <div className="flex items-center gap-2 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => setResetTarget(u)}
+                            className="px-3 py-1.5 rounded-xl border border-slate-300 text-xs font-semibold hover:bg-slate-50"
+                          >
+                            Reset Password
+                          </button>
+                          {u.role !== 'admin' && (
+                            <button
+                              type="button"
+                              onClick={() => setDeleteTarget(u)}
+                              className="px-3 py-1.5 rounded-xl border border-rose-200 bg-rose-50 text-rose-700 text-xs font-semibold hover:bg-rose-100"
+                            >
+                              Eliminar
+                            </button>
+                          )}
+                        </div>
                       </div>
                     ))}
                   </div>
@@ -1724,6 +1766,37 @@
                     className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold"
                   >
                     Confirmar Reset
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {isAdmin && deleteTarget && (
+            <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
+              <div className="bg-white rounded-2xl border border-slate-200 max-w-sm w-full p-6 shadow-2xl space-y-4 text-black">
+                <h3 className="text-base font-bold">Eliminar funcionário?</h3>
+                <p className="text-sm text-slate-700">
+                  Tem a certeza de que pretende eliminar a conta de{' '}
+                  <strong>{deleteTarget.displayName || deleteTarget.username}</strong> ({deleteTarget.username})?
+                </p>
+                <div className="flex justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setDeleteTarget(null)}
+                    className="px-4 py-2 rounded-xl border border-slate-300 text-sm font-semibold"
+                  >
+                    Cancelar
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onDeleteEmployee(deleteTarget.username);
+                      setDeleteTarget(null);
+                    }}
+                    className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-sm font-semibold"
+                  >
+                    Eliminar Conta
                   </button>
                 </div>
               </div>
