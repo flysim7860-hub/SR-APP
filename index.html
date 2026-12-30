@@ -1217,7 +1217,7 @@
                         type="text"
                         value={newNameInput}
                         onChange={(e) => setNewNameInput(e.target.value)}
-                        placeholder="Nome do funcionário"
+                        placeholder="Nome do trabalhador"
                         className="flex-1 px-4 py-2.5 rounded-xl border border-slate-300 bg-white text-black text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
                       />
                       <button
@@ -1280,8 +1280,8 @@
                 </p>
               </div>
 
-              <div>
-                <label className="block text-xs font-semibold text-black mb-1.5">Tipo de registo</label>
+              <div className="space-y-2">
+                <label className="block text-xs font-semibold text-black">Tipo de registo</label>
                 <div className="grid grid-cols-2 gap-2">
                   <button
                     type="button"
@@ -1315,46 +1315,46 @@
               </div>
 
               {!isAbsence && (
-                <div className="space-y-2">
-                  <label className="block text-xs font-semibold text-black">Seleção rápida de horas</label>
-                  <div className="grid grid-cols-3 sm:grid-cols-5 gap-2">
-                    {QUICK_HOURS.map((h) => {
-                      const active = Number(totalHours) === h;
-                      return (
-                        <button
-                          key={h}
-                          type="button"
-                          onClick={() => setTotalHours(String(h))}
-                          className={`py-2.5 rounded-xl text-sm font-bold border transition ${
-                            active
-                              ? preview.isSaturday
-                                ? 'bg-amber-600 text-white border-amber-600'
-                                : 'bg-blue-600 text-white border-blue-600'
-                              : 'bg-slate-50 text-black border-slate-200 hover:bg-slate-100'
-                          }`}
-                        >
-                          {h}h
-                        </button>
-                      );
-                    })}
+                <>
+                  <div className="space-y-2">
+                    <label className="block text-xs font-semibold text-black">Seleção rápida de horas</label>
+                    <div className="grid grid-cols-3 sm:grid-cols-5 gap-2">
+                      {QUICK_HOURS.map((h) => {
+                        const active = Number(totalHours) === h;
+                        return (
+                          <button
+                            key={h}
+                            type="button"
+                            onClick={() => setTotalHours(String(h))}
+                            className={`py-2.5 rounded-xl text-sm font-bold border transition ${
+                              active
+                                ? preview.isSaturday
+                                  ? 'bg-amber-600 text-white border-amber-600'
+                                  : 'bg-blue-600 text-white border-blue-600'
+                                : 'bg-slate-50 text-black border-slate-200 hover:bg-slate-100'
+                            }`}
+                          >
+                            {h}h
+                          </button>
+                        );
+                      })}
+                    </div>
                   </div>
-                </div>
-              )}
 
-              {!isAbsence && (
-                <div>
-                  <label className="block text-xs font-semibold text-black mb-1.5">Total de Horas Trabalhadas</label>
-                  <input
-                    type="number"
-                    step="0.5"
-                    min="0.5"
-                    max="24"
-                    required
-                    value={totalHours}
-                    onChange={(e) => setTotalHours(e.target.value)}
-                    className="w-full px-4 py-2.5 rounded-xl border border-slate-300 bg-white text-black text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-blue-500"
-                  />
-                </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-black mb-1.5">Total de Horas Trabalhadas</label>
+                    <input
+                      type="number"
+                      step="0.5"
+                      min="0.5"
+                      max="24"
+                      required
+                      value={totalHours}
+                      onChange={(e) => setTotalHours(e.target.value)}
+                      className="w-full px-4 py-2.5 rounded-xl border border-slate-300 bg-white text-black text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    />
+                  </div>
+                </>
               )}
 
               <div>
@@ -1363,19 +1363,34 @@
                   type="text"
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
-                  placeholder={isAbsence ? 'Ex.: Falta justificada, doença...' : 'Ex.: Linha B, montagem...'}
+                  placeholder={isAbsence ? 'Ex.: Falta justificada, doença...' : 'Ex.: Linha B, montagem, turno da manhã...'}
                   className="w-full px-4 py-2.5 rounded-xl border border-slate-300 bg-white text-black text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
                 />
               </div>
 
-              <div className={`rounded-2xl p-5 border text-black ${preview.isSaturday ? 'bg-amber-50 border-amber-300' : 'bg-blue-50/70 border-blue-200'}`}>
+              <div
+                className={`rounded-2xl p-5 border text-black ${
+                  isAbsence
+                    ? 'bg-rose-50 border-rose-300'
+                    : preview.isSaturday
+                    ? 'bg-amber-50 border-amber-300'
+                    : 'bg-blue-50/70 border-blue-200'
+                }`}
+              >
+                <div className="flex items-center justify-between mb-3">
+                  <h3 className="text-xs font-bold uppercase tracking-wider text-black">Pré-visualização do Dia</h3>
+                  <span className="text-xs font-semibold text-black">
+                    {isAbsence ? 'Falta (0h)' : preview.isSaturday ? 'Dia de Sábado' : 'Dia Útil'}
+                  </span>
+                </div>
+
                 <div className="grid grid-cols-3 gap-3 text-center">
                   <div className="bg-white/90 rounded-xl p-2.5 border border-slate-200">
                     <p className="text-[11px] text-black/70 font-medium">Normais</p>
                     <p className="text-base font-bold text-black">{formatHours(preview.normalHours)}</p>
                   </div>
                   <div className="bg-white/90 rounded-xl p-2.5 border border-slate-200">
-                    <p className="text-[11px] text-black/70 font-medium">Extra</p>
+                    <p className="text-[11px] text-black/70 font-medium">Extra (úteis)</p>
                     <p className="text-base font-bold text-black">{formatHours(preview.extraHours)}</p>
                   </div>
                   <div className="bg-white/90 rounded-xl p-2.5 border border-slate-200">
@@ -1387,16 +1402,16 @@
 
               <button
                 type="submit"
-                className="w-full py-3.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-sm shadow-lg flex items-center justify-center gap-2 transition"
+                className="w-full py-3.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-sm shadow-lg shadow-blue-600/20 flex items-center justify-center gap-2 transition"
               >
                 <Icon name="Save" className="w-4 h-4" />
-                <span>{editingEntry ? 'Guardar Alterações' : 'Guardar Registo'}</span>
+                <span>{editingEntry ? 'Guardar Alterações' : isAbsence ? 'Registar Falta' : 'Guardar Horas'}</span>
               </button>
             </form>
           </div>
 
           {duplicateConflict && (
-            <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+            <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
               <div className="bg-white rounded-2xl border border-slate-200 max-w-md w-full p-6 shadow-2xl space-y-4 text-black">
                 <h3 className="text-base font-bold">Apontamento duplicado detetado</h3>
                 <p className="text-sm text-slate-700">
@@ -1405,8 +1420,20 @@
                   {duplicateConflict.isAbsence ? 'Falta' : formatHours(duplicateConflict.totalHours)}). Pretende substituir?
                 </p>
                 <div className="flex justify-end gap-2">
-                  <button type="button" onClick={() => setDuplicateConflict(null)} className="px-4 py-2 rounded-xl border border-slate-300 text-sm font-semibold">Cancelar</button>
-                  <button type="button" onClick={() => commitSave(duplicateConflict.id)} className="px-4 py-2 rounded-xl bg-amber-600 text-white text-sm font-semibold">Substituir</button>
+                  <button
+                    type="button"
+                    onClick={() => setDuplicateConflict(null)}
+                    className="px-4 py-2 rounded-xl border border-slate-300 text-sm font-semibold"
+                  >
+                    Cancelar
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => commitSave(duplicateConflict.id)}
+                    className="px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-sm font-semibold"
+                  >
+                    Substituir
+                  </button>
                 </div>
               </div>
             </div>
@@ -1416,18 +1443,25 @@
     }
 
     // ==========================================
-    // 7. CONSULTAR HORAS
+    // 7. CONSULTAR HORAS & PDF
     // ==========================================
-    function ConsultHoursView({ user, entries, onApprove, onReject, onBack, onEdit, onDeleteLocal, onAddNew, showToast }) {
+    function ConsultHoursView({
+      user,
+      entries,
+      onApprove,
+      onReject,
+      onBack,
+      onEdit,
+      onDeleteLocal,
+      onAddNew,
+      showToast,
+    }) {
       const isAdmin = user?.role === 'admin';
-      const [selectedPerson, setSelectedPerson] = useState(isAdmin ? 'ALL' : (user?.displayName || user?.username || ''));
-      const [periodMode, setPeriodMode] = useState('month');
+      const [selectedPerson, setSelectedPerson] = useState('ALL');
+      const [periodMode, setPeriodMode] = useState('month'); // 'month' | 'range'
       const [selectedMonth, setSelectedMonth] = useState(getCurrentMonthISO());
-      const [dateFrom, setDateFrom] = useState(() => {
-        const now = new Date();
-        return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-01`;
-      });
-      const [dateTo, setDateTo] = useState(() => getTodayISO());
+      const [dateFrom, setDateFrom] = useState(`${getCurrentMonthISO()}-01`);
+      const [dateTo, setDateTo] = useState(getTodayISO());
       const [deleteTarget, setDeleteTarget] = useState(null);
 
       const scopedEntries = useMemo(() => {
@@ -1438,62 +1472,342 @@
 
       const peopleList = useMemo(() => {
         const set = new Set();
-        scopedEntries.forEach((e) => { if (e.name?.trim()) set.add(e.name.trim()); });
+        scopedEntries.forEach((e) => {
+          if (e.name && e.name.trim()) set.add(e.name.trim());
+        });
         return Array.from(set).sort((a, b) => a.localeCompare(b, 'pt'));
       }, [scopedEntries]);
 
-      const filteredEntries = useMemo(
-        () => (!isAdmin || selectedPerson === 'ALL'
-          ? scopedEntries
-          : scopedEntries.filter((e) => (e.name || '').trim() === selectedPerson)),
-        [scopedEntries, selectedPerson, isAdmin]
-      );
+      const filteredEntries = useMemo(() => {
+        if (!isAdmin || selectedPerson === 'ALL') return scopedEntries;
+        return scopedEntries.filter((e) => normalizeUsername(e.name) === normalizeUsername(selectedPerson));
+      }, [scopedEntries, isAdmin, selectedPerson]);
+
+      const isInSelectedPeriod = (dateStr) => {
+        if (!dateStr) return false;
+        if (periodMode === 'month') {
+          return dateStr.startsWith(selectedMonth);
+        }
+        if (dateFrom && dateStr < dateFrom) return false;
+        if (dateTo && dateStr > dateTo) return false;
+        return true;
+      };
+
+      const periodLabel = useMemo(() => {
+        if (periodMode === 'month') return selectedMonth;
+        return `${formatDatePT(dateFrom || '—')} a ${formatDatePT(dateTo || '—')}`;
+      }, [periodMode, selectedMonth, dateFrom, dateTo]);
 
       const periodEntries = useMemo(() => {
         return filteredEntries
-          .filter((e) => {
-            const d = e.date || '';
-            if (!d) return false;
-            if (periodMode === 'range') {
-              if (dateFrom && d < dateFrom) return false;
-              if (dateTo && d > dateTo) return false;
-              return true;
-            }
-            return d.startsWith(selectedMonth);
-          })
-          .map((e) => ({ ...e, calc: calculateDayBreakdown(e.date, e.isAbsence ? 0 : e.totalHours) }));
+          .filter((e) => isInSelectedPeriod(e.date))
+          .map((e) => ({
+            ...e,
+            calc: calculateDayBreakdown(e.date, e.isAbsence ? 0 : e.totalHours),
+          }));
       }, [filteredEntries, periodMode, selectedMonth, dateFrom, dateTo]);
 
-      const periodLabel = useMemo(() => {
-        if (periodMode === 'range') {
-          if (dateFrom && dateTo) return `${formatDatePT(dateFrom)} — ${formatDatePT(dateTo)}`;
-          if (dateFrom) return `A partir de ${formatDatePT(dateFrom)}`;
-          if (dateTo) return `Até ${formatDatePT(dateTo)}`;
-          return 'Todos os períodos';
-        }
-        return selectedMonth;
-      }, [periodMode, selectedMonth, dateFrom, dateTo]);
-
-      const summary = useMemo(
-        () => periodEntries.reduce((acc, item) => {
-          const status = item.status || 'approved';
-          if (status === 'approved') {
+      const summary = useMemo(() => {
+        return periodEntries.reduce(
+          (acc, item) => {
+            const status = item.status || 'approved';
+            if (status === 'pending') {
+              if (item.isAbsence) acc.pendingAbsences += 1;
+              else acc.pendingHours += item.calc.totalHours;
+              return acc;
+            }
+            if (status === 'rejected') return acc;
             if (item.isAbsence) {
               acc.absencesCount += 1;
-            } else {
-              acc.totalHours += item.calc.totalHours;
-              acc.normalHours += item.calc.normalHours;
-              acc.extraHours += item.calc.extraHours;
-              acc.saturdayHours += item.calc.saturdayHours;
+              return acc;
             }
-          } else if (status === 'pending') {
-            if (item.isAbsence) acc.pendingAbsences += 1;
-            else acc.pendingHours += item.calc.totalHours;
+            acc.totalHours += item.calc.totalHours;
+            acc.normalHours += item.calc.normalHours;
+            acc.extraHours += item.calc.extraHours;
+            acc.saturdayHours += item.calc.saturdayHours;
+            return acc;
+          },
+          {
+            totalHours: 0,
+            normalHours: 0,
+            extraHours: 0,
+            saturdayHours: 0,
+            absencesCount: 0,
+            pendingHours: 0,
+            pendingAbsences: 0,
           }
-          return acc;
-        }, { totalHours: 0, normalHours: 0, extraHours: 0, saturdayHours: 0, pendingHours: 0, absencesCount: 0, pendingAbsences: 0 }),
-        [periodEntries]
-      );
+        );
+      }, [periodEntries]);
+
+      const escapeHtml = (str) =>
+        String(str || '')
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;');
+
+      const buildReportHtml = ({ title, subtitle, entriesList, isGeneral }) => {
+        const sorted = [...entriesList].sort((a, b) => {
+          const dateCmp = (a.date || '').localeCompare(b.date || '');
+          if (dateCmp !== 0) return dateCmp;
+          return String(a.name || '').localeCompare(String(b.name || ''), 'pt');
+        });
+
+        const byPerson = new Map();
+        const workedDaysSet = new Set();
+        const absenceDaysSet = new Set();
+        let pendingCount = 0;
+
+        const totals = sorted.reduce(
+          (acc, item) => {
+            const status = item.status || 'approved';
+            if (status === 'pending') pendingCount += 1;
+            const calc = calculateDayBreakdown(item.date, item.isAbsence ? 0 : item.totalHours);
+            const personKey = normalizeUsername(item.name || 'Sem nome');
+
+            if (!byPerson.has(personKey)) {
+              byPerson.set(personKey, {
+                name: item.name || 'Sem nome',
+                daysWorked: new Set(),
+                saturdayDays: new Set(),
+                normalHours: 0,
+                extraHours: 0,
+                saturdayHours: 0,
+                totalHours: 0,
+                absences: 0,
+              });
+            }
+            const pAcc = byPerson.get(personKey);
+
+            if (status === 'approved') {
+              if (item.isAbsence) {
+                acc.absences += 1;
+                pAcc.absences += 1;
+                if (item.date) absenceDaysSet.add(item.date);
+              } else {
+                acc.totalHours += calc.totalHours;
+                acc.normalHours += calc.normalHours;
+                acc.extraHours += calc.extraHours;
+                acc.saturdayHours += calc.saturdayHours;
+                pAcc.totalHours += calc.totalHours;
+                pAcc.normalHours += calc.normalHours;
+                pAcc.extraHours += calc.extraHours;
+                pAcc.saturdayHours += calc.saturdayHours;
+                if (item.date) {
+                  workedDaysSet.add(item.date);
+                  pAcc.daysWorked.add(item.date);
+                  if (calc.isSaturday) {
+                    acc.saturdayDaysSet.add(item.date);
+                    pAcc.saturdayDays.add(item.date);
+                  }
+                }
+              }
+            }
+            return acc;
+          },
+          {
+            totalHours: 0,
+            normalHours: 0,
+            extraHours: 0,
+            saturdayHours: 0,
+            absences: 0,
+            saturdayDaysSet: new Set(),
+          }
+        );
+
+        const formatDayTag = (d) => `${formatDatePT(d)}${isSaturdayDate(d) ? ' (Sáb)' : ''}`;
+        const daysWorkedList = Array.from(workedDaysSet).sort().map(formatDayTag);
+        const absencesList = Array.from(absenceDaysSet).sort().map(formatDayTag);
+
+        const peopleRows = Array.from(byPerson.values())
+          .sort((a, b) => a.name.localeCompare(b.name, 'pt'))
+          .map(
+            (p) => `
+              <tr>
+                <td>${escapeHtml(p.name)}</td>
+                <td class="num">${p.daysWorked.size} (${p.saturdayDays.size} sáb.)</td>
+                <td class="num">${formatHours(p.normalHours)}</td>
+                <td class="num">${formatHours(p.extraHours)}</td>
+                <td class="num">${formatHours(p.saturdayHours)}</td>
+                <td class="num"><strong>${formatHours(p.totalHours)}</strong></td>
+                <td class="num">${p.absences}</td>
+              </tr>`
+          )
+          .join('');
+
+        const detailRows = sorted
+          .map((item) => {
+            const calc = calculateDayBreakdown(item.date, item.isAbsence ? 0 : item.totalHours);
+            const status = item.status || 'approved';
+            const statusLabel = status === 'approved' ? 'Aprovado' : status === 'rejected' ? 'Rejeitado' : 'Pendente';
+            return `
+              <tr class="${calc.isSaturday ? 'sat-row' : ''}">
+                <td>${escapeHtml(formatDatePT(item.date))}</td>
+                <td>${escapeHtml(getDayNamePT(item.date))}</td>
+                ${isGeneral ? `<td>${escapeHtml(item.name || '')}</td>` : ''}
+                <td>${item.isAbsence ? 'Falta' : calc.isSaturday ? 'Sábado' : 'Dia útil'}</td>
+                <td class="num">${item.isAbsence ? '—' : formatHours(calc.normalHours)}</td>
+                <td class="num">${item.isAbsence ? '—' : formatHours(calc.extraHours)}</td>
+                <td class="num">${item.isAbsence ? '—' : formatHours(calc.saturdayHours)}</td>
+                <td class="num"><strong>${item.isAbsence ? 'Falta' : formatHours(calc.totalHours)}</strong></td>
+                <td>${statusLabel}</td>
+                <td>${escapeHtml(item.notes || '')}</td>
+              </tr>`;
+          })
+          .join('');
+
+        return `<!DOCTYPE html>
+<html lang="pt">
+<head>
+  <meta charset="UTF-8" />
+  <title>${escapeHtml(title)}</title>
+  <style>
+    body { font-family: Arial, sans-serif; color: #0f172a; margin: 24px; font-size: 12px; }
+    .header { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; border-bottom: 2px solid #1e3a8a; padding-bottom: 12px; margin-bottom: 16px; }
+    .brand { display: flex; align-items: center; gap: 12px; }
+    .brand-box { border: 1px solid #cbd5e1; border-radius: 10px; padding: 4px 8px; background: #ffffff; display: inline-flex; align-items: center; }
+    h1 { margin: 0; font-size: 18px; color: #1e3a8a; }
+    .meta { color: #475569; font-size: 11px; margin-top: 4px; }
+    .cards { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin-bottom: 16px; }
+    .card { border: 1px solid #cbd5e1; border-radius: 8px; padding: 8px 10px; background: #f8fafc; }
+    .card .lbl { font-size: 10px; color: #475569; text-transform: uppercase; }
+    .card .val { font-size: 14px; font-weight: 700; margin-top: 2px; }
+    .box { border: 1px solid #e2e8f0; border-radius: 8px; padding: 10px 12px; margin-bottom: 16px; background: #fff; line-height: 1.5; }
+    h2 { font-size: 14px; margin: 16px 0 8px; color: #0f172a; }
+    table { width: 100%; border-collapse: collapse; margin-bottom: 14px; }
+    th, td { border: 1px solid #cbd5e1; padding: 6px 8px; text-align: left; font-size: 11px; }
+    th { background: #eff6ff; color: #1e3a8a; font-weight: 700; }
+    td.num, th.num { text-align: right; }
+    tr.sat-row { background: #fef3c7; }
+    @media print { body { margin: 12px; } }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <div class="brand">
+      <div class="brand-box" aria-label="S&amp;R Entreprises">
+        <svg viewBox="0 0 260 156" width="84" height="50" role="img" aria-label="Logótipo S&amp;R Entreprises">
+          <text x="8" y="112" fill="#2c4a66" font-family="Georgia, serif" font-weight="900" font-size="118" letter-spacing="-6">S</text>
+          <text x="130" y="112" fill="#2c4a66" font-family="Georgia, serif" font-weight="900" font-size="118" letter-spacing="-4">R</text>
+          <text x="116" y="104" text-anchor="middle" fill="#ffffff" stroke="#2c4a66" stroke-width="6" paint-order="stroke fill" font-family="Georgia, serif" font-weight="700" font-size="44">&amp;</text>
+          <text x="130" y="146" text-anchor="middle" fill="#2c4a66" font-family="Arial, sans-serif" font-weight="800" font-size="26" letter-spacing="4.5">ENTREPRISES</text>
+        </svg>
+      </div>
+      <div>
+        <h1>${escapeHtml(title)}</h1>
+        <div class="meta">${escapeHtml(subtitle)}</div>
+      </div>
+    </div>
+    <div class="meta" style="text-align:right;">
+      <strong>S&amp;R Entreprises</strong><br/>
+      Gerado em ${new Date().toLocaleDateString('pt-PT')}
+    </div>
+  </div>
+
+  <div class="cards">
+    <div class="card"><div class="lbl">Total Aprovado</div><div class="val">${formatHours(totals.totalHours)}</div></div>
+    <div class="card"><div class="lbl">Normais (úteis)</div><div class="val">${formatHours(totals.normalHours)}</div></div>
+    <div class="card"><div class="lbl">Extra (úteis)</div><div class="val">${formatHours(totals.extraHours)}</div></div>
+    <div class="card"><div class="lbl">Sábados</div><div class="val">${formatHours(totals.saturdayHours)} (${totals.saturdayDaysSet.size}d)</div></div>
+    <div class="card"><div class="lbl">Faltas</div><div class="val">${totals.absences}</div></div>
+  </div>
+
+  <div class="box">
+    <strong>Dias trabalhados (incl. sábados):</strong> ${daysWorkedList.length ? escapeHtml(daysWorkedList.join(', ')) : 'Nenhum'}<br/>
+    <strong>Faltas:</strong> ${absencesList.length ? escapeHtml(absencesList.join(', ')) : 'Nenhuma'}
+    ${pendingCount > 0 ? `<br/><em>Nota: existem ${pendingCount} registo(s) pendente(s) no período.</em>` : ''}
+  </div>
+
+  ${
+    isGeneral
+      ? `<h2>Resumo por Funcionário (Aprovado)</h2>
+         <table>
+           <thead>
+             <tr>
+               <th>Funcionário</th>
+               <th class="num">Dias (Sáb.)</th>
+               <th class="num">Normais</th>
+               <th class="num">Extra</th>
+               <th class="num">Sábados</th>
+               <th class="num">Total</th>
+               <th class="num">Faltas</th>
+             </tr>
+           </thead>
+           <tbody>${peopleRows || '<tr><td colspan="7">Sem registos aprovados.</td></tr>'}</tbody>
+         </table>`
+      : ''
+  }
+
+  <h2>Detalhe Diário do Período</h2>
+  <table>
+    <thead>
+      <tr>
+        <th>Data</th>
+        <th>Dia</th>
+        ${isGeneral ? '<th>Funcionário</th>' : ''}
+        <th>Tipo</th>
+        <th class="num">Normais</th>
+        <th class="num">Extra</th>
+        <th class="num">Sábado</th>
+        <th class="num">Total</th>
+        <th>Estado</th>
+        <th>Observações</th>
+      </tr>
+    </thead>
+    <tbody>${detailRows || '<tr><td colspan="10">Sem registos neste período.</td></tr>'}</tbody>
+  </table>
+
+  <${'script'}>
+    window.onload = function () {
+      setTimeout(function () { window.print(); }, 250);
+    };
+  </${'script'}>
+</body>
+</html>`;
+      };
+
+      const handleGeneratePdf = (mode) => {
+        const isGeneral = mode === 'general';
+        if (isGeneral && !isAdmin) {
+          showToast('Apenas o Admin pode gerar o PDF geral de todos os funcionários.', 'error');
+          return;
+        }
+
+        const targetName = isAdmin
+          ? selectedPerson === 'ALL'
+            ? peopleList[0] || ''
+            : selectedPerson
+          : user?.displayName || user?.username || '';
+
+        const sourceEntries = isGeneral
+          ? periodEntries
+          : periodEntries.filter((e) => normalizeUsername(e.name) === normalizeUsername(targetName));
+
+        if (!isGeneral && !targetName) {
+          showToast('Selecione um funcionário para gerar o PDF.', 'error');
+          return;
+        }
+
+        const html = buildReportHtml({
+          title: isGeneral
+            ? `Resumo Mensal Geral — Todos os Funcionários (${periodLabel})`
+            : `Resumo Mensal — ${targetName} (${periodLabel})`,
+          subtitle: isGeneral
+            ? `Período: ${periodLabel} · Inclui dias úteis, sábados e faltas`
+            : `Funcionário: ${targetName} · Período: ${periodLabel} · Inclui dias úteis, sábados e faltas`,
+          entriesList: sourceEntries,
+          isGeneral,
+        });
+
+        const win = window.open('', '_blank', 'width=960,height=720');
+        if (!win) {
+          showToast('Permita pop-ups no navegador para gerar o PDF.', 'error');
+          return;
+        }
+        win.document.open();
+        win.document.write(html);
+        win.document.close();
+      };
 
       return (
         <div className="space-y-6">
@@ -1576,6 +1890,24 @@
                 <Icon name="PlusCircle" className="w-4 h-4" />
                 <span>Apontar</span>
               </button>
+
+              <button
+                type="button"
+                onClick={() => handleGeneratePdf('employee')}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold"
+              >
+                <span>PDF Funcionário</span>
+              </button>
+
+              {isAdmin && (
+                <button
+                  type="button"
+                  onClick={() => handleGeneratePdf('general')}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold"
+                >
+                  <span>PDF Geral (Todos)</span>
+                </button>
+              )}
             </div>
           </div>
 
